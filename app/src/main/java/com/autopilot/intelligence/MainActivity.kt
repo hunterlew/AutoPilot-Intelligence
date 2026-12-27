@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Xml
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicTextField
@@ -93,7 +94,8 @@ class MainActivity : ComponentActivity() {
 fun IntelligenceApp() {
     val context = LocalContext.current
     val stories = remember { mutableStateListOf<Story>() }
-    val bookmarks = remember { mutableStateListOf<String>() }
+    val prefs = remember { context.getSharedPreferences("zhijia_preferences", android.content.Context.MODE_PRIVATE) }
+    val bookmarks = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("bookmarks", emptySet())?.toSet().orEmpty()) } }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -103,7 +105,6 @@ fun IntelligenceApp() {
     var manageHotwords by remember { mutableStateOf(false) }
     var hotwordInput by remember { mutableStateOf("") }
     var editingHotword by remember { mutableStateOf<String?>(null) }
-    val prefs = remember { context.getSharedPreferences("zhijia_preferences", android.content.Context.MODE_PRIVATE) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
     var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", true)) }
     var bilibiliEnabled by remember { mutableStateOf(prefs.getBoolean("bilibili", true)) }
@@ -137,6 +138,11 @@ fun IntelligenceApp() {
             error = "暂时无法连接公开情报源，请检查网络后重试。"
         } finally { loading = false }
     }
+    BackHandler(enabled = section == "设置" || manageHotwords) {
+        if (manageHotwords) { manageHotwords = false; hotwordInput = ""; editingHotword = null }
+        else section = "首页"
+    }
+
     LaunchedEffect(Unit) { refresh() }
 
     val visible = stories.filter { story ->
@@ -258,9 +264,9 @@ fun IntelligenceApp() {
                                 else -> "已收藏的情报"
                             }, color = muted, style = MaterialTheme.typography.bodySmall)
                         }
-                        Surface(
+                        if (section != "收藏") Surface(
                             color = panel, shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.clickable { section = if (section == "设置") "首页" else "设置" }
+                            modifier = Modifier.clickable { section = "设置" }
                         ) { Text("⚙", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
 
                     }
@@ -312,7 +318,6 @@ fun IntelligenceApp() {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("我的收藏", color = foreground, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            Text("设置", color = accent, modifier = Modifier.clickable { section = "设置" }.padding(8.dp))
                         }
                     }
                     when {
@@ -340,7 +345,7 @@ fun IntelligenceApp() {
                                     Text("今日精选", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp))
                                     StoryCard(visible.first(), bookmarks.contains(visible.first().link),
-                                        { if (bookmarks.contains(visible.first().link)) bookmarks.remove(visible.first().link) else bookmarks.add(visible.first().link) },
+                                        { toggleBookmark(bookmarks, visible.first().link, prefs) },
                                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(visible.first().link))) } },
                                         { shareStory(context, visible.first()) }, featured = true)
                                     Text("最新动态", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
@@ -348,14 +353,14 @@ fun IntelligenceApp() {
                                 }
                                 items(visible.drop(1), key = { it.link }) { story ->
                                     StoryCard(story, bookmarks.contains(story.link),
-                                        { if (bookmarks.contains(story.link)) bookmarks.remove(story.link) else bookmarks.add(story.link) },
+                                        { toggleBookmark(bookmarks, story.link, prefs) },
                                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
                                         { shareStory(context, story) })
                                 }
                             } else {
                                 items(visible, key = { it.link }) { story ->
                                     StoryCard(story, bookmarks.contains(story.link),
-                                        { if (bookmarks.contains(story.link)) bookmarks.remove(story.link) else bookmarks.add(story.link) },
+                                        { toggleBookmark(bookmarks, story.link, prefs) },
                                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
                                         { shareStory(context, story) })
                                 }
@@ -368,6 +373,11 @@ fun IntelligenceApp() {
             }
         }
     }
+}
+
+private fun toggleBookmark(bookmarks: androidx.compose.runtime.snapshots.SnapshotStateList<String>, link: String, prefs: android.content.SharedPreferences) {
+    if (bookmarks.contains(link)) bookmarks.remove(link) else bookmarks.add(link)
+    prefs.edit().putStringSet("bookmarks", bookmarks.toSet()).apply()
 }
 
 private fun prefsHotwords(context: android.content.Context): Set<String> {
