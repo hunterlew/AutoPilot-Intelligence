@@ -43,6 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import java.text.SimpleDateFormat
+import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,7 +64,9 @@ data class Story(
     val source: String,
     val published: String,
     val category: String,
-    val kind: String
+    val kind: String,
+    val imageUrl: String = "",
+    val publishedAt: Long = 0L
 )
 
 class MainActivity : ComponentActivity() {
@@ -88,7 +94,7 @@ fun IntelligenceApp() {
         try {
             val fresh = withContext(Dispatchers.IO) { loadStories() }
             stories.clear()
-            stories.addAll(fresh.distinctBy { it.link }.take(120))
+            stories.addAll(fresh.distinctBy { it.link }.sortedByDescending { it.publishedAt }.take(120))
             if (fresh.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
         } catch (e: Exception) {
             error = "暂时无法连接公开情报源，请检查网络后重试。"
@@ -264,6 +270,17 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
+            if (story.kind == "实测视频") {
+                if (story.imageUrl.startsWith("http")) {
+                    AsyncImage(model = story.imageUrl, contentDescription = "视频缩略图",
+                        modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Crop)
+                } else {
+                    Box(Modifier.fillMaxWidth().height(130.dp), contentAlignment = Alignment.Center) {
+                        Text("▶  实测视频 · 暂无可用缩略图", color = Color(0xFF31596A), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     color = when (story.kind) {
@@ -302,7 +319,7 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
 
 private fun loadStories(): List<Story> {
     val searches = listOf(
-        SearchFeed("FSD 15.2 OR FSD 15.1 OR Tesla software update OR Tesla OTA when:14d", "智能驾驶", "版本更新"),
+        SearchFeed("FSD 15.2 OR FSD 15.1 OR Tesla software update OR Tesla OTA when:3d", "智能驾驶", "版本更新"),
         SearchFeed("华为 ADS 版本 OR 乾崑智驾 OTA OR 小鹏 XNGP 版本 OR 理想 AD Max OTA OR 蔚来 NOP 版本 when:14d", "智能驾驶", "版本更新"),
         SearchFeed("自动驾驶 智驾 OTA 新版本 推送 版本号 when:14d", "智能驾驶", "版本更新"),
         SearchFeed("site:youtube.com/watch (FSD OR ADS OR NOA OR XNGP) (实测 OR 评测 OR 路测 OR first drive) when:14d", "智能驾驶", "实测视频"),
@@ -311,9 +328,11 @@ private fun loadStories(): List<Story> {
         SearchFeed("自动驾驶 企业 发布 量产 组织变化 技术进展 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("AI model release OR agent OR embodied AI OR robotics when:14d", "AI", "行业动态")
     )
+    val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
     return searches.flatMap { feed -> fetchRss(feed) }
         .distinctBy { it.link }
-        .sortedByDescending { it.published }
+        .filter { it.publishedAt >= cutoff }
+        .sortedByDescending { it.publishedAt }
 }
 
 private data class SearchFeed(val term: String, val category: String, val kind: String)
@@ -337,6 +356,7 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
             var link = ""
             var pubDate = ""
             var source = "公开 RSS"
+            var imageUrl = ""
             while (event != XmlPullParser.END_DOCUMENT) {
                 when (event) {
                     XmlPullParser.START_TAG -> when (parser.name) {
@@ -346,15 +366,20 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
                             link = ""
                             pubDate = ""
                             source = "公开 RSS"
+                            imageUrl = ""
                         }
                         "title" -> if (inItem) title = parser.nextText().trim()
                         "link" -> if (inItem) link = parser.nextText().trim()
                         "pubDate" -> if (inItem) pubDate = parser.nextText().trim()
                         "source" -> if (inItem) source = parser.nextText().trim()
+                        "thumbnail" -> if (inItem) imageUrl = parser.getAttributeValue("http://search.yahoo.com/mrss/", "url") ?: imageUrl
+                        "content" -> if (inItem && imageUrl.isBlank()) imageUrl = parser.getAttributeValue("http://search.yahoo.com/mrss/", "url") ?: imageUrl
+                        "enclosure" -> if (inItem && imageUrl.isBlank()) imageUrl = parser.getAttributeValue(null, "url") ?: imageUrl
                     }
                     XmlPullParser.END_TAG -> if (parser.name == "item" && inItem) {
                         if (title.isNotBlank() && link.startsWith("http")) {
-                            result.add(Story(title, link, source, pubDate, feed.category, feed.kind))
+                            val publishedAt = parsePublishedAt(pubDate)
+                            result.add(Story(title, link, source, pubDate, feed.category, feed.kind, imageUrl, publishedAt))
                         }
                         inItem = false
                     }
@@ -366,4 +391,14 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
     } finally {
         connection.disconnect()
     }
+}
+
+private fun parsePublishedAt(value: String): Long {
+    if (value.isBlank()) return 0L
+    val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss Z")
+    for (pattern in patterns) {
+        try { return SimpleDateFormat(pattern, Locale.US).parse(value)?.time ?: continue }
+        catch (_: Exception) { }
+    }
+    return 0L
 }
