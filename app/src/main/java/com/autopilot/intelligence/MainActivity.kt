@@ -875,24 +875,21 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     val videoQueries = listOf(
         "华为 ADS 乾崑 城区道路 智驾实测",
         "小鹏 XNGP VLA 城市 NOA 智驾纽北 实测",
-        "理想 AD Max 蔚来 NOP+ 城区领航 实测",
+        "理想 蔚来 NOA 城区领航 实测",
         "比亚迪 天神之眼 小米 HAD 城市领航 实测",
         "吉利 极氪 长城 NZP 城市 NOA 实测",
         "卓驭 Momenta 元戎启行 地平线 轻舟智航 智驾实测",
-        "Waymo 百度萝卜快跑 Robotaxi 道路测试",
-        "Tesla FSD city driving supervised real world test",
-        "智能驾驶 多车横评 城市 NOA 对比测试",
-        "智驾纽北 复杂路口 无保护左转 泊车 挑战实测",
-        "智驾 OTA 新版本 更新前后 道路实测",
-        "高速 NOA 城市 NOA 通勤接管 道路体验"
+        "Waymo 百度萝卜快跑 Tesla FSD Robotaxi 道路测试",
+        "智驾多车横评 OTA前后对比 复杂路口 无保护左转 实测"
     )
-    if (includeYouTube) videoQueries.forEach { query ->
-        videoTasks.add(java.util.concurrent.Callable {
+    // Interleave providers per query. Previously all YouTube requests were queued
+    // before Bilibili; slow/unreachable YouTube could occupy every worker until the
+    // deadline, leaving the domestic provider with no time to return videos.
+    videoQueries.forEach { query ->
+        if (includeYouTube) videoTasks.add(java.util.concurrent.Callable {
             runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) } }.getOrDefault(emptyList())
         })
-    }
-    if (includeBilibili) videoQueries.forEach { query ->
-        videoTasks.add(java.util.concurrent.Callable {
+        if (includeBilibili) videoTasks.add(java.util.concurrent.Callable {
             runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) } }.getOrDefault(emptyList())
         })
     }
@@ -901,10 +898,10 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
     val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 15) }
     val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 12) }
-    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 19) }
+    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 22) }
     val aiStories = runCatching { aiFuture.get(16, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     val news = runCatching { newsFuture.get(13, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val videos = runCatching { videoFuture.get(20, java.util.concurrent.TimeUnit.SECONDS) }
+    val videos = runCatching { videoFuture.get(23, java.util.concurrent.TimeUnit.SECONDS) }
         .getOrDefault(emptyList())
         .map { it.copy(category = "智能驾驶", kind = "实测视频") }
     pipelineExecutor.shutdownNow()
