@@ -40,7 +40,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             APP_VERSION="${GITHUB_REF_NAME#v}"
           elif [[ "$GITHUB_REF" == "refs/heads/release/2.0.0" ]]; then
-            APP_VERSION="2.0.0-dev.${GITHUB_RUN_NUMBER}"
+            APP_VERSION="2.0.0.${GITHUB_RUN_NUMBER}"
           else
             APP_VERSION="1.9.1.${GITHUB_RUN_NUMBER}"
           fi
@@ -75,7 +75,7 @@ jobs:
             自动更新的 2.0.0 滚动内测版本。
             构建提交：${{ github.sha }}
             构建编号：${{ github.run_number }}
-            版本号：2.0.0-dev.${{ github.run_number }}
+            版本号：2.0.0.${{ github.run_number }}
           prerelease: true
           make_latest: false
           overwrite_files: true
