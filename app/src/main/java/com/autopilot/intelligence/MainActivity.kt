@@ -23,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -60,7 +59,8 @@ data class Story(
     val link: String,
     val source: String,
     val published: String,
-    val category: String
+    val category: String,
+    val kind: String
 )
 
 class MainActivity : ComponentActivity() {
@@ -79,7 +79,7 @@ fun IntelligenceApp() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf("全部") }
+    var section by remember { mutableStateOf("版本更新") }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -88,10 +88,10 @@ fun IntelligenceApp() {
         try {
             val fresh = withContext(Dispatchers.IO) { loadStories() }
             stories.clear()
-            stories.addAll(fresh.distinctBy { it.link }.take(80))
+            stories.addAll(fresh.distinctBy { it.link }.take(120))
             if (fresh.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
         } catch (e: Exception) {
-            error = "暂时无法连接情报源，请检查网络后重试。"
+            error = "暂时无法连接公开情报源，请检查网络后重试。"
         } finally {
             loading = false
         }
@@ -101,7 +101,9 @@ fun IntelligenceApp() {
 
     val visible = stories.filter { story ->
         val matchesSection = when (section) {
-            "智能驾驶" -> story.category == "智能驾驶"
+            "版本更新" -> story.kind == "版本更新"
+            "实测视频" -> story.kind == "实测视频"
+            "行业动态" -> story.kind == "行业动态"
             "AI 前沿" -> story.category == "AI"
             "收藏" -> bookmarks.contains(story.link)
             else -> true
@@ -124,7 +126,8 @@ fun IntelligenceApp() {
                     title = {
                         Column {
                             Text("智驾情报", fontWeight = FontWeight.Bold)
-                            Text("智能驾驶 × AI · 每日追踪", style = MaterialTheme.typography.labelSmall,
+                            Text("先看版本，再看实测 · 智驾 × AI",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
@@ -138,13 +141,14 @@ fun IntelligenceApp() {
             },
             bottomBar = {
                 NavigationBar {
-                    listOf("全部", "智能驾驶", "AI 前沿", "收藏").forEach { item ->
+                    listOf("版本更新", "实测视频", "行业动态", "AI 前沿", "收藏").forEach { item ->
                         NavigationBarItem(
                             selected = section == item,
                             onClick = { section = item },
                             icon = { Text(when (item) {
-                                "全部" -> "⌂"
-                                "智能驾驶" -> "车"
+                                "版本更新" -> "↻"
+                                "实测视频" -> "▶"
+                                "行业动态" -> "车"
                                 "AI 前沿" -> "AI"
                                 else -> "★"
                             }) },
@@ -164,28 +168,45 @@ fun IntelligenceApp() {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("今天最新", style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold, color = Color(0xFF124D63))
-                        Text("聚合公开来源，关注模型版本、道路实测、企业动态与技术进展。",
+                        Text(
+                            when (section) {
+                                "版本更新" -> "最新版本追踪"
+                                "实测视频" -> "最新实测与评测"
+                                "行业动态" -> "行业重要事件"
+                                "AI 前沿" -> "AI 最新进展"
+                                else -> "我的收藏"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF124D63)
+                        )
+                        Text(
+                            when (section) {
+                                "版本更新" -> "重点搜索 FSD、ADS、NOA、OTA 等版本号与推送动态。注意区分已推送、早期体验和仅预告。"
+                                "实测视频" -> "优先检索道路实拍、博主评测、版本体验与横向对比；打开原文核对视频内容。"
+                                "行业动态" -> "聚焦企业发布、量产进展、组织变化与关键技术事件。"
+                                "AI 前沿" -> "关注模型发布、Agent、具身智能、算力与开源项目。"
+                                else -> "收藏的版本、视频和行业情报会显示在这里。"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF365965))
+                            color = Color(0xFF365965)
+                        )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("搜索标题或来源") },
-                    placeholder = { Text("例如：FSD、端到端、具身智能") }
+                    label = { Text("搜索版本号、车型、公司或来源") },
+                    placeholder = { Text("例如：FSD 15.2、ADS、XNGP、端到端") }
                 )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("公开资讯", style = MaterialTheme.typography.labelMedium,
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("实时检索公开来源", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary)
-                    Text("·")
-                    Text("来源与时间以原文为准", style = MaterialTheme.typography.labelMedium,
+                    Text(" · 结果需打开原文核验", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(8.dp))
@@ -206,7 +227,7 @@ fun IntelligenceApp() {
                     visible.isEmpty() -> Box(
                         Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center
                     ) {
-                        Text(if (section == "收藏") "还没有收藏内容" else "没有匹配的情报，试试刷新或更换关键词")
+                        Text(if (section == "收藏") "还没有收藏内容" else "暂时没有匹配结果，试试刷新或更换关键词")
                     }
                     else -> LazyColumn(
                         modifier = Modifier.weight(1f),
@@ -244,14 +265,25 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = if (story.category == "AI") Color(0xFFE9E9FA) else Color(0xFFE3F1F4),
-                    shape = RoundedCornerShape(6.dp)) {
-                    Text(story.category, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                Surface(
+                    color = when (story.kind) {
+                        "版本更新" -> Color(0xFFE2F2E8)
+                        "实测视频" -> Color(0xFFFFEEDC)
+                        else -> Color(0xFFE3F1F4)
+                    },
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(story.kind, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF245B70))
                 }
                 Spacer(Modifier.weight(1f))
-                TextButtonCompat(saved, onBookmark)
+                Text(
+                    text = if (saved) "★ 已收藏" else "☆ 收藏",
+                    color = if (saved) Color(0xFFB07820) else Color(0xFF65757D),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.clickable(onClick = onBookmark).padding(4.dp)
+                )
             }
             Spacer(Modifier.height(8.dp))
             Text(story.title, style = MaterialTheme.typography.titleMedium,
@@ -268,34 +300,31 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
     }
 }
 
-@Composable
-fun TextButtonCompat(saved: Boolean, onClick: () -> Unit) {
-    Text(
-        text = if (saved) "★ 已收藏" else "☆ 收藏",
-        color = if (saved) Color(0xFFB07820) else Color(0xFF65757D),
-        style = MaterialTheme.typography.labelMedium,
-        modifier = Modifier.clickable(onClick = onClick).padding(4.dp)
-    )
-}
-
 private fun loadStories(): List<Story> {
     val searches = listOf(
-        "自动驾驶 OR 智能驾驶 OR NOA when:7d" to "智能驾驶",
-        "Tesla FSD OR Waymo autonomous driving when:7d" to "智能驾驶",
-        "大模型 OR 人工智能 OR Agent when:7d" to "AI",
-        "AI model release OR robotics OR embodied intelligence when:7d" to "AI"
+        SearchFeed("FSD 15.2 OR FSD 15.1 OR Tesla software update OR Tesla OTA when:14d", "智能驾驶", "版本更新"),
+        SearchFeed("华为 ADS 版本 OR 乾崑智驾 OTA OR 小鹏 XNGP 版本 OR 理想 AD Max OTA OR 蔚来 NOP 版本 when:14d", "智能驾驶", "版本更新"),
+        SearchFeed("自动驾驶 智驾 OTA 新版本 推送 版本号 when:14d", "智能驾驶", "版本更新"),
+        SearchFeed("site:youtube.com/watch (FSD OR ADS OR NOA OR XNGP) (实测 OR 评测 OR 路测 OR first drive) when:14d", "智能驾驶", "实测视频"),
+        SearchFeed("site:bilibili.com/video (智驾 OR 自动驾驶 OR NOA) (实测 OR 评测 OR 路测) when:14d", "智能驾驶", "实测视频"),
+        SearchFeed("autonomous driving real world test video latest FSD ADS NOA when:14d", "智能驾驶", "实测视频"),
+        SearchFeed("自动驾驶 企业 发布 量产 组织变化 技术进展 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("AI model release OR agent OR embodied AI OR robotics when:14d", "AI", "行业动态")
     )
-    return searches.flatMap { (term, category) -> fetchRss(term, category) }
+    return searches.flatMap { feed -> fetchRss(feed) }
+        .distinctBy { it.link }
         .sortedByDescending { it.published }
 }
 
-private fun fetchRss(term: String, category: String): List<Story> {
-    val encoded = URLEncoder.encode(term, "UTF-8")
+private data class SearchFeed(val term: String, val category: String, val kind: String)
+
+private fun fetchRss(feed: SearchFeed): List<Story> {
+    val encoded = URLEncoder.encode(feed.term, "UTF-8")
     val address = "https://news.google.com/rss/search?q=$encoded&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
     val connection = (URL(address).openConnection() as HttpURLConnection).apply {
         connectTimeout = 10000
         readTimeout = 12000
-        setRequestProperty("User-Agent", "ZhiJiaIntelligence/1.0 (Android RSS reader)")
+        setRequestProperty("User-Agent", "ZhiJiaIntelligence/1.1 (Android RSS reader)")
     }
     try {
         connection.inputStream.use { stream ->
@@ -325,7 +354,7 @@ private fun fetchRss(term: String, category: String): List<Story> {
                     }
                     XmlPullParser.END_TAG -> if (parser.name == "item" && inItem) {
                         if (title.isNotBlank() && link.startsWith("http")) {
-                            result.add(Story(title, link, source, pubDate, category))
+                            result.add(Story(title, link, source, pubDate, feed.category, feed.kind))
                         }
                         inItem = false
                     }
