@@ -673,7 +673,7 @@ private fun fetchLatestRelease(currentVersion: String, channel: String): Release
             val notes = json.optString("body")
             // Rolling beta has a fixed Git tag; read its semantic version from release notes.
             val tag = if (channel == "beta") {
-                Regex("版本号：([0-9]+(?:\\.[0-9]+)+)").find(notes)?.groupValues?.getOrNull(1).orEmpty()
+                Regex("版本号：([0-9]+(?:\\.[0-9]+)+(?:-[A-Za-z0-9.-]+)?)").find(notes)?.groupValues?.getOrNull(1).orEmpty()
             } else {
                 json.optString("tag_name").removePrefix("v")
             }
@@ -760,13 +760,36 @@ private fun inferCategory(title: String, fallback: String): String = when {
     else -> fallback
 }
 
-private fun compareVersions(a: String, b: String): Int {
-    val left = a.split(".").map { it.toIntOrNull() ?: 0 }
-    val right = b.split(".").map { it.toIntOrNull() ?: 0 }
-    for (i in 0 until maxOf(left.size, right.size)) {
-        val x = left.getOrElse(i) { 0 }
-        val y = right.getOrElse(i) { 0 }
+internal fun compareVersions(a: String, b: String): Int {
+    fun parse(value: String): Pair<List<Int>, String?> {
+        val pieces = value.trim().split("-", limit = 2)
+        val numbers = pieces[0].split(".").map { it.toIntOrNull() ?: 0 }
+        return numbers to pieces.getOrNull(1)
+    }
+    val (leftNumbers, leftPre) = parse(a)
+    val (rightNumbers, rightPre) = parse(b)
+    for (i in 0 until maxOf(leftNumbers.size, rightNumbers.size)) {
+        val x = leftNumbers.getOrElse(i) { 0 }
+        val y = rightNumbers.getOrElse(i) { 0 }
         if (x != y) return x.compareTo(y)
+    }
+    if (leftPre == null && rightPre == null) return 0
+    if (leftPre == null) return 1
+    if (rightPre == null) return -1
+    val leftIds = leftPre.split(".")
+    val rightIds = rightPre.split(".")
+    for (i in 0 until maxOf(leftIds.size, rightIds.size)) {
+        val x = leftIds.getOrNull(i) ?: return -1
+        val y = rightIds.getOrNull(i) ?: return 1
+        val xn = x.toLongOrNull()
+        val yn = y.toLongOrNull()
+        val compared = when {
+            xn != null && yn != null -> xn.compareTo(yn)
+            xn != null -> -1
+            yn != null -> 1
+            else -> x.compareTo(y)
+        }
+        if (compared != 0) return compared
     }
     return 0
 }
