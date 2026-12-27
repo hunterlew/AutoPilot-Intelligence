@@ -1,0 +1,340 @@
+package com.autopilot.intelligence
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.util.Xml
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.xmlpull.v1.XmlPullParser
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+data class Story(
+    val title: String,
+    val link: String,
+    val source: String,
+    val published: String,
+    val category: String
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { IntelligenceApp() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun IntelligenceApp() {
+    val context = LocalContext.current
+    val stories = remember { mutableStateListOf<Story>() }
+    val bookmarks = remember { mutableStateListOf<String>() }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf("全部") }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refresh() {
+        loading = true
+        error = null
+        try {
+            val fresh = withContext(Dispatchers.IO) { loadStories() }
+            stories.clear()
+            stories.addAll(fresh.distinctBy { it.link }.take(80))
+            if (fresh.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
+        } catch (e: Exception) {
+            error = "暂时无法连接情报源，请检查网络后重试。"
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    val visible = stories.filter { story ->
+        val matchesSection = when (section) {
+            "智能驾驶" -> story.category == "智能驾驶"
+            "AI 前沿" -> story.category == "AI"
+            "收藏" -> bookmarks.contains(story.link)
+            else -> true
+        }
+        matchesSection && (query.isBlank() ||
+            story.title.contains(query, ignoreCase = true) ||
+            story.source.contains(query, ignoreCase = true))
+    }
+
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme.copy(
+            primary = Color(0xFF176B87),
+            secondary = Color(0xFF64A6A6),
+            background = Color(0xFFF5F7F9)
+        )
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("智驾情报", fontWeight = FontWeight.Bold)
+                            Text("智能驾驶 × AI · 每日追踪", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    actions = {
+                        Button(onClick = { scope.launch { refresh() } }, enabled = !loading,
+                            modifier = Modifier.padding(end = 8.dp)) {
+                            Text(if (loading) "更新中" else "刷新")
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    listOf("全部", "智能驾驶", "AI 前沿", "收藏").forEach { item ->
+                        NavigationBarItem(
+                            selected = section == item,
+                            onClick = { section = item },
+                            icon = { Text(when (item) {
+                                "全部" -> "⌂"
+                                "智能驾驶" -> "车"
+                                "AI 前沿" -> "AI"
+                                else -> "★"
+                            }) },
+                            label = { Text(item) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
+            ) {
+                Spacer(Modifier.height(8.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F1F4)),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("今天最新", style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold, color = Color(0xFF124D63))
+                        Text("聚合公开来源，关注模型版本、道路实测、企业动态与技术进展。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF365965))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("搜索标题或来源") },
+                    placeholder = { Text("例如：FSD、端到端、具身智能") }
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("公开资讯", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary)
+                    Text("·")
+                    Text("来源与时间以原文为准", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(8.dp))
+
+                when {
+                    loading && stories.isEmpty() -> Box(
+                        Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center
+                    ) { CircularProgressIndicator() }
+                    error != null && stories.isEmpty() -> Box(
+                        Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(error ?: "")
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = { scope.launch { refresh() } }) { Text("重新加载") }
+                        }
+                    }
+                    visible.isEmpty() -> Box(
+                        Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (section == "收藏") "还没有收藏内容" else "没有匹配的情报，试试刷新或更换关键词")
+                    }
+                    else -> LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(visible, key = { it.link }) { story ->
+                            StoryCard(
+                                story = story,
+                                saved = bookmarks.contains(story.link),
+                                onBookmark = {
+                                    if (bookmarks.contains(story.link)) bookmarks.remove(story.link)
+                                    else bookmarks.add(story.link)
+                                },
+                                onOpen = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link)))
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = if (story.category == "AI") Color(0xFFE9E9FA) else Color(0xFFE3F1F4),
+                    shape = RoundedCornerShape(6.dp)) {
+                    Text(story.category, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF245B70))
+                }
+                Spacer(Modifier.weight(1f))
+                TextButtonCompat(saved, onBookmark)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(story.title, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = Color(0xFF17252D))
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(story.source, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.weight(1f))
+                Text(story.published, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun TextButtonCompat(saved: Boolean, onClick: () -> Unit) {
+    Text(
+        text = if (saved) "★ 已收藏" else "☆ 收藏",
+        color = if (saved) Color(0xFFB07820) else Color(0xFF65757D),
+        style = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.clickable(onClick = onClick).padding(4.dp)
+    )
+}
+
+private fun loadStories(): List<Story> {
+    val searches = listOf(
+        "自动驾驶 OR 智能驾驶 OR NOA when:7d" to "智能驾驶",
+        "Tesla FSD OR Waymo autonomous driving when:7d" to "智能驾驶",
+        "大模型 OR 人工智能 OR Agent when:7d" to "AI",
+        "AI model release OR robotics OR embodied intelligence when:7d" to "AI"
+    )
+    return searches.flatMap { (term, category) -> fetchRss(term, category) }
+        .sortedByDescending { it.published }
+}
+
+private fun fetchRss(term: String, category: String): List<Story> {
+    val encoded = URLEncoder.encode(term, "UTF-8")
+    val address = "https://news.google.com/rss/search?q=$encoded&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+    val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10000
+        readTimeout = 12000
+        setRequestProperty("User-Agent", "ZhiJiaIntelligence/1.0 (Android RSS reader)")
+    }
+    try {
+        connection.inputStream.use { stream ->
+            val parser = Xml.newPullParser()
+            parser.setInput(stream, "UTF-8")
+            val result = mutableListOf<Story>()
+            var event = parser.eventType
+            var inItem = false
+            var title = ""
+            var link = ""
+            var pubDate = ""
+            var source = "公开 RSS"
+            while (event != XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    XmlPullParser.START_TAG -> when (parser.name) {
+                        "item" -> {
+                            inItem = true
+                            title = ""
+                            link = ""
+                            pubDate = ""
+                            source = "公开 RSS"
+                        }
+                        "title" -> if (inItem) title = parser.nextText().trim()
+                        "link" -> if (inItem) link = parser.nextText().trim()
+                        "pubDate" -> if (inItem) pubDate = parser.nextText().trim()
+                        "source" -> if (inItem) source = parser.nextText().trim()
+                    }
+                    XmlPullParser.END_TAG -> if (parser.name == "item" && inItem) {
+                        if (title.isNotBlank() && link.startsWith("http")) {
+                            result.add(Story(title, link, source, pubDate, category))
+                        }
+                        inItem = false
+                    }
+                }
+                event = parser.next()
+            }
+            return result
+        }
+    } finally {
+        connection.disconnect()
+    }
+}
