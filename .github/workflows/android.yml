@@ -30,7 +30,13 @@ jobs:
           mkdir -p signing
           base64 -d signing/debug.keystore.b64 > signing/debug.keystore
       - name: Build APK
-        run: gradle assembleDebug --no-daemon
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            APP_VERSION="${GITHUB_REF_NAME#v}"
+          else
+            APP_VERSION="1.9.0.${GITHUB_RUN_NUMBER}"
+          fi
+          gradle assembleDebug --no-daemon -PbuildNumber="$GITHUB_RUN_NUMBER" -PappVersion="$APP_VERSION"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -38,6 +44,33 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Move rolling beta tag to this commit
+        if: github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = 'beta-latest';
+            try {
+              await github.rest.git.getRef({ owner: context.repo.owner, repo: context.repo.repo, ref: 'tags/' + tag });
+              await github.rest.git.updateRef({ owner: context.repo.owner, repo: context.repo.repo, ref: 'tags/' + tag, sha: context.sha, force: true });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({ owner: context.repo.owner, repo: context.repo.repo, ref: 'refs/tags/' + tag, sha: context.sha });
+            }
+      - name: Publish rolling Beta Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: beta-latest
+          name: 智驾情报 Beta（滚动内测）
+          body: |
+            自动更新的滚动内测版本。
+            构建提交：${{ github.sha }}
+            构建编号：${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: app/build/outputs/apk/debug/app-debug.apk
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

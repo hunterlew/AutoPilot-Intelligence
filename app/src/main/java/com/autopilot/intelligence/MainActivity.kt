@@ -103,6 +103,7 @@ fun IntelligenceApp() {
     var focusChina by remember { mutableStateOf(prefs.getBoolean("focus_china", true)) }
     var focusAI by remember { mutableStateOf(prefs.getBoolean("focus_ai", true)) }
     var updateStatus by remember { mutableStateOf("尚未检查") }
+    var updateChannel by remember { mutableStateOf(prefs.getString("update_channel", "beta") ?: "beta") }
     var latestVersion by remember { mutableStateOf("") }
     var releaseNotes by remember { mutableStateOf("") }
     var downloadUrl by remember { mutableStateOf("") }
@@ -190,10 +191,11 @@ fun IntelligenceApp() {
                         focusTesla, { focusTesla = it; prefs.edit().putBoolean("focus_tesla", it).apply() },
                         focusChina, { focusChina = it; prefs.edit().putBoolean("focus_china", it).apply() },
                         focusAI, { focusAI = it; prefs.edit().putBoolean("focus_ai", it).apply() },
+                        updateChannel, { updateChannel = it; prefs.edit().putString("update_channel", it).apply() },
                         currentVersion, updateStatus, latestVersion, releaseNotes, downloadUrl,
                         { scope.launch {
                             updateStatus = "正在检查更新…"
-                            val info = withContext(Dispatchers.IO) { fetchLatestRelease(currentVersion) }
+                            val info = withContext(Dispatchers.IO) { fetchLatestRelease(currentVersion, updateChannel) }
                             latestVersion = info.version; releaseNotes = info.notes
                             downloadUrl = info.apkUrl; updateStatus = info.status
                         } },
@@ -334,6 +336,7 @@ fun SettingsPage(
     tesla: Boolean, onTesla: (Boolean) -> Unit,
     china: Boolean, onChina: (Boolean) -> Unit,
     ai: Boolean, onAi: (Boolean) -> Unit,
+    updateChannel: String, onUpdateChannel: (String) -> Unit,
     currentVersion: String, updateStatus: String, latestVersion: String, releaseNotes: String, downloadUrl: String,
     onCheckUpdates: () -> Unit, onDownloadUpdate: () -> Unit,
     accent: Color, panel: Color, foreground: Color, muted: Color
@@ -357,6 +360,10 @@ fun SettingsPage(
         } }
         item { PreferenceGroup("内容范围", panel, muted) {
             PreferenceChoices("时间范围", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
+        } }
+        item { PreferenceGroup("更新通道", panel, muted) {
+            PreferenceChoices("接收版本", listOf("内测版（推荐）" to "beta", "正式版" to "stable"), updateChannel, onUpdateChannel, accent, muted)
+            Text(if (updateChannel == "beta") "自动获取 main 分支最新成功构建，适合日常调试。" else "只接收正式发布的稳定版本。", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
         } }
         item { PreferenceGroup("关于", panel, muted) {
             Row(
@@ -514,9 +521,9 @@ fun StoryCard(
 
 private data class ReleaseInfo(val version: String, val notes: String, val apkUrl: String, val status: String)
 
-private fun fetchLatestRelease(currentVersion: String): ReleaseInfo {
+private fun fetchLatestRelease(currentVersion: String, channel: String): ReleaseInfo {
     return runCatching {
-        val connection = (URL("https://api.github.com/repos/hunterlew/AutoPilot-Intelligence/releases/latest")
+        val connection = (URL(if (channel == "beta") "https://api.github.com/repos/hunterlew/AutoPilot-Intelligence/releases/tags/beta-latest" else "https://api.github.com/repos/hunterlew/AutoPilot-Intelligence/releases/latest")
             .openConnection() as HttpURLConnection).apply {
             connectTimeout = 9000
             readTimeout = 10000
@@ -525,7 +532,7 @@ private fun fetchLatestRelease(currentVersion: String): ReleaseInfo {
         }
         try {
             if (connection.responseCode == 404) {
-                return ReleaseInfo("", "", "", "暂未发布正式更新")
+                return ReleaseInfo("", "", "", if (channel == "beta") "暂未发布内测构建" else "暂未发布正式更新")
             }
             if (connection.responseCode !in 200..299) {
                 return ReleaseInfo("", "", "", "更新服务暂不可用，请稍后重试")
@@ -546,10 +553,10 @@ private fun fetchLatestRelease(currentVersion: String): ReleaseInfo {
             }
             val newer = compareVersions(tag, currentVersion) > 0
             val status = when {
-                tag.isBlank() -> "暂未找到正式发布版本"
-                !newer -> "当前已是最新版本"
+                tag.isBlank() -> if (channel == "beta") "暂未找到内测构建" else "暂未找到正式发布版本"
+                !newer -> if (channel == "beta") "当前已是最新内测版" else "当前已是最新正式版"
                 apk.isBlank() -> "发现新版本，但发布页暂未提供 APK 安装包"
-                else -> "发现新版本，可下载更新"
+                else -> if (channel == "beta") "发现内测更新，可下载体验" else "发现正式更新，可下载安装"
             }
             ReleaseInfo(tag, notes, if (newer) apk else "", status)
         } finally { connection.disconnect() }

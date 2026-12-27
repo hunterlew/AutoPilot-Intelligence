@@ -11,8 +11,8 @@ android {
         applicationId = "com.autopilot.intelligence"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.9.0"
+        versionCode = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 13
+        versionName = (project.findProperty("appVersion") as String?) ?: "1.9.0"
     }
     signingConfigs {
         create("stableDebug") {
