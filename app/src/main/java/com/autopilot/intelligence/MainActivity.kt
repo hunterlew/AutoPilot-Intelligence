@@ -483,10 +483,12 @@ fun SettingsPage(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().clickable(onClick = onDownloadUpdate)
                 ) {
-                    Text("下载并更新", color = if (accent == Color(0xFF8DE9DD)) Color(0xFF10201E) else Color.White,
+                    Text("下载 APK", color = if (accent == Color(0xFF8DE9DD)) Color(0xFF10201E) else Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
+                Text("下载完成后，请在系统提示中手动确认安装。", color = muted,
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
             }
             if (releaseNotes.isNotBlank() && latestVersion.isNotBlank() && latestVersion != currentVersion) {
                 Text(releaseNotes.take(140), color = muted, style = MaterialTheme.typography.bodySmall,
@@ -697,50 +699,54 @@ private fun formatStoryTime(story: Story): String {
 
 private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
     val searches = listOf(
-        SearchFeed("FSD Tesla software update OTA version when:7d", "智能驾驶", "版本更新"),
-        SearchFeed("华为 ADS 乾崑智驾 OTA 小鹏 XNGP 理想 AD Max 蔚来 NOP 版本更新 when:14d", "智能驾驶", "版本更新"),
-        SearchFeed("智能驾驶 辅助驾驶 OTA 推送 新版本 版本号 when:14d", "智能驾驶", "版本更新"),
-        SearchFeed("Alex智能车研究所 智驾纽北 辅助驾驶系统实测 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("智驾先生 城市NOA 高速NOA 辅助驾驶实测 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("电动知士大雨 特斯拉 FSD 版本实测 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("Dirty Tesla Chuck Cook AI DRIVR Whole Mars Catalog FSD test when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("自动驾驶 量产 技术进展 安全 产业政策 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("OpenAI GPT model release ChatGPT new model when:14d", "AI", "行业动态"),
-        SearchFeed("Google DeepMind Gemini model release research when:14d", "AI", "行业动态"),
-        SearchFeed("Anthropic Claude model release AI research when:14d", "AI", "行业动态"),
-        SearchFeed("Meta Llama open source model release when:14d", "AI", "行业动态"),
-        SearchFeed("AI agent autonomous agent product launch benchmark when:14d", "AI", "行业动态"),
-        SearchFeed("embodied AI humanoid robot foundation model robotics when:14d", "AI", "行业动态"),
-        SearchFeed("AI chips GPU accelerator computing infrastructure when:14d", "AI", "行业动态"),
-        SearchFeed("multimodal model reasoning coding model benchmark release when:14d", "AI", "行业动态")
+        SearchFeed("FSD Tesla software update OTA version", "智能驾驶", "版本更新"),
+        SearchFeed("华为 ADS 乾崑智驾 OTA 小鹏 XNGP 理想 AD Max 蔚来 NOP 版本更新", "智能驾驶", "版本更新"),
+        SearchFeed("智能驾驶 辅助驾驶 OTA 推送 新版本 版本号", "智能驾驶", "版本更新"),
+        SearchFeed("Alex智能车研究所 智驾纽北 辅助驾驶系统实测", "智能驾驶", "行业动态"),
+        SearchFeed("智驾先生 城市NOA 高速NOA 辅助驾驶实测", "智能驾驶", "行业动态"),
+        SearchFeed("电动知士大雨 特斯拉 FSD 版本实测", "智能驾驶", "行业动态"),
+        SearchFeed("Dirty Tesla Chuck Cook AI DRIVR Whole Mars Catalog FSD test", "智能驾驶", "行业动态"),
+        SearchFeed("自动驾驶 量产 技术进展 安全 产业政策", "智能驾驶", "行业动态"),
+        SearchFeed("OpenAI GPT model release ChatGPT new model", "AI", "行业动态"),
+        SearchFeed("Google DeepMind Gemini model release research", "AI", "行业动态"),
+        SearchFeed("Anthropic Claude model release AI research", "AI", "行业动态"),
+        SearchFeed("Meta Llama open source model release", "AI", "行业动态"),
+        SearchFeed("AI agent autonomous agent product launch benchmark", "AI", "行业动态"),
+        SearchFeed("embodied AI humanoid robot foundation model robotics", "AI", "行业动态"),
+        SearchFeed("AI chips GPU accelerator computing infrastructure", "AI", "行业动态"),
+        SearchFeed("multimodal model reasoning coding model benchmark release", "AI", "行业动态")
     )
-    val videoStories = buildList {
-        if (includeYouTube) {
-            addAll(fetchYouTubeVideos("Dirty Tesla FSD software update test"))
-            addAll(fetchYouTubeVideos("Chuck Cook Tesla FSD version test drive"))
-            addAll(fetchYouTubeVideos("AI DRIVR Tesla FSD real world test"))
-            addAll(fetchYouTubeVideos("Whole Mars Catalog FSD testing"))
-            addAll(fetchYouTubeVideos("Tesla FSD latest software update real world test"))
-            addAll(fetchYouTubeVideos("Waymo robotaxi autonomous driving test"))
-            addAll(fetchYouTubeVideos("Huawei ADS intelligent driving road test"))
-            addAll(fetchYouTubeVideos("China NOA autonomous driving road test"))
-        }
-        if (includeBilibili) {
-            addAll(fetchBilibiliVideos("智驾 实测"))
-            addAll(fetchBilibiliVideos("华为 ADS 城区 NCA 实测"))
-            addAll(fetchBilibiliVideos("特斯拉 FSD 实测"))
-            addAll(fetchBilibiliVideos("Alex智能车研究所 智驾实测"))
-            addAll(fetchBilibiliVideos("智驾先生 城区NOA 实测"))
-            addAll(fetchBilibiliVideos("电动知士大雨 特斯拉 FSD 实测"))
+    // Fetch independent feeds concurrently so one slow provider does not delay every other feed.
+    val tasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
+    searches.forEach { feed ->
+        tasks.add(java.util.concurrent.Callable { runCatching { fetchRss(feed) }.getOrDefault(emptyList()) })
+    }
+    if (includeYouTube) {
+        listOf("Dirty Tesla FSD software update test", "Chuck Cook Tesla FSD version test drive",
+            "AI DRIVR Tesla FSD real world test", "Whole Mars Catalog FSD testing",
+            "Tesla FSD latest software update real world test", "Waymo robotaxi autonomous driving test",
+            "Huawei ADS intelligent driving road test", "China NOA autonomous driving road test").forEach { query ->
+            tasks.add(java.util.concurrent.Callable { runCatching { fetchYouTubeVideos(query) }.getOrDefault(emptyList()) })
         }
     }
+    if (includeBilibili) {
+        listOf("智驾 实测", "华为 ADS 城区 NCA 实测", "特斯拉 FSD 实测",
+            "Alex智能车研究所 智驾实测", "智驾先生 城区NOA 实测",
+            "电动知士大雨 特斯拉 FSD 实测").forEach { query ->
+            tasks.add(java.util.concurrent.Callable { runCatching { fetchBilibiliVideos(query) }.getOrDefault(emptyList()) })
+        }
+    }
+    val executor = java.util.concurrent.Executors.newFixedThreadPool(8)
+    val fetched = try {
+        executor.invokeAll(tasks).flatMap { future -> runCatching { future.get() }.getOrDefault(emptyList()) }
+    } finally {
+        executor.shutdownNow()
+    }
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
-    return (searches.flatMap { feed -> runCatching { fetchRss(feed) }.getOrDefault(emptyList()) } + videoStories)
-        .distinctBy { it.link }
+    return fetched.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) }
         .sortedByDescending { it.publishedAt }
 }
-
 private fun fetchYouTubeVideos(query: String): List<Story> {
     // YouTube's legacy feeds/videos.xml endpoint does not support search_query.
     // Use RSSHub's YouTube search route and parse both RSS and Atom responses.
