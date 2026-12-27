@@ -213,7 +213,7 @@ fun IntelligenceApp() {
                 } else {
                 Spacer(Modifier.height(8.dp))
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12313C)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -229,7 +229,7 @@ fun IntelligenceApp() {
                             },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF8DE9DD)
+                            color = MaterialTheme.colorScheme.primary
                         )
                         Text(
                             when (section) {
@@ -241,7 +241,7 @@ fun IntelligenceApp() {
                                 else -> "追踪 FSD、ADS、NOA 等智驾系统版本与 OTA 推送；按发布时间倒序。"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFB3C5CD)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -411,7 +411,7 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF102330)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -427,7 +427,7 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
                 } else {
                     Box(
                         Modifier.fillMaxWidth().height(170.dp)
-                            .background(Color(0xFF12313C), RoundedCornerShape(12.dp)),
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -457,11 +457,11 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
             }
             Spacer(Modifier.height(8.dp))
             Text(story.title, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold, color = Color(0xFFF1F6F8))
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(story.source, style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF65CFC3))
+                    color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.weight(1f))
                 Text(story.published, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
