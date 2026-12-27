@@ -841,26 +841,12 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     // News and video use independent task pools and deadlines: a slow video provider
     // must never consume the time budget reserved for industry news (or vice versa).
     val newsSearches = listOf(
-        SearchFeed("华为 ADS 乾崑智驾 OTA 新版本 功能更新 推送", "智能驾驶", "版本更新"),
-        SearchFeed("小鹏 XNGP XOS 天玑 AIOS 智驾 OTA 新版本 更新", "智能驾驶", "版本更新"),
-        SearchFeed("理想 AD Max 端到端 智驾 OTA 新功能 推送", "智能驾驶", "版本更新"),
-        SearchFeed("蔚来 NOP+ Banyan 智驾 OTA 新版本 功能更新", "智能驾驶", "版本更新"),
-        SearchFeed("比亚迪 天神之眼 智驾 OTA 版本 更新", "智能驾驶", "版本更新"),
-        SearchFeed("小米 HAD 智驾系统 OTA 新版本 更新", "智能驾驶", "版本更新"),
-        SearchFeed("吉利 千里浩瀚 极氪 NZP 智驾 OTA 更新", "智能驾驶", "版本更新"),
-        SearchFeed("长城 毫末智行 智驾 OTA 辅助驾驶 系统更新", "智能驾驶", "版本更新"),
-        SearchFeed("零跑 理想 智驾 OTA 城市 NOA 新版本", "智能驾驶", "版本更新"),
-        SearchFeed("特斯拉 FSD software update release notes", "智能驾驶", "版本更新"),
-        SearchFeed("Momenta 智驾 新定点 量产 客户合作 项目", "智能驾驶", "定点量产"),
-        SearchFeed("元戎启行 智驾 新定点 量产 交付 客户合作", "智能驾驶", "定点量产"),
-        SearchFeed("卓驭科技 智驾 项目定点 量产 交付 合作", "智能驾驶", "定点量产"),
-        SearchFeed("地平线 智驾 芯片 算法 项目定点 量产", "智能驾驶", "定点量产"),
-        SearchFeed("轻舟智航 智驾 项目定点 量产 客户合作", "智能驾驶", "定点量产"),
-        SearchFeed("华为车BU 小鹏 理想 蔚来 比亚迪 小米汽车 智驾团队 裁员 人员调整", "智能驾驶", "组织变化"),
-        SearchFeed("智能驾驶供应商 裁员 组织调整 团队重组 人员变动", "智能驾驶", "组织变化"),
-        SearchFeed("智能驾驶供应商 新定点 项目定点 量产交付 客户合作", "智能驾驶", "定点量产"),
-        SearchFeed("端到端 VLA 世界模型 城市NOA 算法模型 技术突破", "智能驾驶", "技术进展"),
-        SearchFeed("Robotaxi Waymo Apollo Go 萝卜快跑 自动驾驶 商业化", "智能驾驶", "技术进展"),
+        SearchFeed("华为 ADS 乾崑 小鹏 XNGP 理想 AD Max 蔚来 NOP+ 比亚迪 天神之眼 小米 HAD 智驾 OTA 新版本 更新", "智能驾驶", "版本更新"),
+        SearchFeed("Momenta 元戎启行 卓驭科技 地平线 轻舟智航 智驾 项目定点 量产 交付 客户合作", "智能驾驶", "定点量产"),
+        SearchFeed("智能驾驶 华为车BU 小鹏 理想 蔚来 比亚迪 小米 供应商 裁员 组织调整 团队重组 人员变动", "智能驾驶", "组织变化"),
+        SearchFeed("端到端 VLA 世界模型 城市NOA 高阶辅助驾驶 算法模型 技术突破 最新进展", "智能驾驶", "技术进展"),
+        SearchFeed("Robotaxi Waymo 百度 Apollo Go 萝卜快跑 自动驾驶 商业化 运营 最新进展", "智能驾驶", "技术进展"),
+        SearchFeed("特斯拉 FSD 吉利 极氪 长城 零跑 智驾 辅助驾驶 OTA 新版本 量产交付", "智能驾驶", "行业动态")
     )
     val aiSearches = listOf(
         SearchFeed("OpenAI ChatGPT GPT model release update official", "AI", "模型发布"),
@@ -1131,8 +1117,8 @@ private fun fetchRss(feed: SearchFeed, daysWindow: Int): List<Story> {
     val encoded = URLEncoder.encode("${feed.term} when:${daysWindow}d", "UTF-8")
     val address = "https://news.google.com/rss/search?q=$encoded&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
     val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 4500
-        readTimeout = 5500
+        connectTimeout = 2500
+        readTimeout = 3500
         setRequestProperty("User-Agent", "ZhiJiaIntelligence/1.1 (Android RSS reader)")
     }
     try {
@@ -1189,8 +1175,8 @@ private fun fetchRss(feed: SearchFeed, daysWindow: Int): List<Story> {
 
 private fun fetchRssUrl(address: String, sourceName: String, category: String, kind: String): List<Story> {
     val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 4500
-        readTimeout = 5500
+        connectTimeout = 2500
+        readTimeout = 3500
         setRequestProperty("User-Agent", "ZhiJiaIntelligence/2.0 (Android RSS reader)")
     }
     try {
@@ -1498,6 +1484,3 @@ internal fun extractThumbnail(description: String, link: String): String {
         .find(description)?.groupValues?.getOrNull(1).orEmpty()
     if (htmlImage.startsWith("https://") || htmlImage.startsWith("http://")) return htmlImage
     val videoId = Regex("""(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{11})""")
-        .find(link)?.groupValues?.getOrNull(1)
-    return if (videoId != null) "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" else ""
-}
