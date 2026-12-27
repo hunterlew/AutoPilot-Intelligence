@@ -99,7 +99,7 @@ fun IntelligenceApp() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf("首页") }
+    var section by remember { mutableStateOf("行业动态") }
     var homeFilter by remember { mutableStateOf("全部") }
     val hotwords = remember { mutableStateListOf<String>().apply { addAll(prefsHotwords(context)) } }
     var manageHotwords by remember { mutableStateOf(false) }
@@ -146,7 +146,7 @@ fun IntelligenceApp() {
     }
     BackHandler(enabled = section == "设置" || manageHotwords) {
         if (manageHotwords) { manageHotwords = false; hotwordInput = ""; editingHotword = null }
-        else section = "首页"
+        else section = "行业动态"
     }
 
     LaunchedEffect(Unit) { refresh() }
@@ -159,15 +159,13 @@ fun IntelligenceApp() {
             else -> focusChina || section == "收藏"
         }
         val matchesSection = when (section) {
-            "首页" -> true
             "实测视频" -> story.kind == "实测视频"
-            "行业动态" -> story.kind == "行业动态" && story.category != "AI"
+            "行业动态" -> story.kind != "实测视频" && story.category != "AI"
             "AI 前沿" -> story.category == "AI"
             "收藏" -> bookmarks.contains(story.link)
             else -> true
         }
-        val matchesHome = true
-        matchesFocus && matchesSection && matchesHome && (query.isBlank() ||
+        matchesFocus && matchesSection && (query.isBlank() ||
             story.title.contains(query, true) || story.source.contains(query, true))
     }.sortedByDescending { it.publishedAt }
 
@@ -220,14 +218,14 @@ fun IntelligenceApp() {
             containerColor = bg,
             bottomBar = {
                 NavigationBar(containerColor = panel, contentColor = muted) {
-                    val tabs = listOf("首页" to "⌂", "实测视频" to "▶", "行业动态" to "◇", "AI 前沿" to "✧", "收藏" to "♡")
+                    val tabs = listOf("行业动态" to "◇", "实测视频" to "▶", "AI 前沿" to "✧", "收藏" to "♡")
                     tabs.forEach { (name, glyph) ->
                         val selected = section == name
                         NavigationBarItem(
                             selected = selected,
                             onClick = { section = name; query = "" },
                             icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
-                            label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "策略"; "AI 前沿" -> "模型"; "收藏" -> "我的"; else -> "首页" }) }
+                            label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "资讯"; "AI 前沿" -> "模型"; else -> "我的" }) }
                         )
                     }
                 }
@@ -264,9 +262,8 @@ fun IntelligenceApp() {
                         Column(Modifier.weight(1f)) {
                             Text("智驾情报", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = foreground)
                             Text(when(section) {
-                                "首页" -> "每日智能驾驶与 AI 进展"
+                                "行业动态" -> "国内优先 · 技术路线 · 量产进展"
                                 "实测视频" -> "真实道路 · 实测表现"
-                                "行业动态" -> "技术路线 · 量产进展"
                                 "AI 前沿" -> "模型 · 算力 · 智能体"
                                 else -> "已收藏的情报"
                             }, color = muted, style = MaterialTheme.typography.bodySmall)
@@ -277,7 +274,7 @@ fun IntelligenceApp() {
                         ) { Text("⚙", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
 
                     }
-                    if (section != "收藏") {
+                    if (true) {
                         Surface(
                             color = if (dark) Color(0xFF202A38) else Color(0xFFEAF0F8),
                             shape = RoundedCornerShape(18.dp),
@@ -299,27 +296,23 @@ fun IntelligenceApp() {
                             }
                         }
                     }
-                    if (section == "首页") {
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("热门搜索", color = muted, style = MaterialTheme.typography.labelMedium)
-                            Spacer(Modifier.weight(1f))
-                            Text("管理", color = accent, style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.clickable { manageHotwords = true }.padding(vertical = 4.dp))
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 1.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            hotwords.forEach { word ->
-                                Surface(color = if (dark) Color(0xFF202A38) else Color(0xFFE8EEF7),
-                                    shape = RoundedCornerShape(30.dp), modifier = Modifier.clickable { query = word }) {
-                                    Text(word, color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
-                                }
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("热门搜索", color = muted, style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.weight(1f))
+                        Text("管理", color = accent, style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.clickable { manageHotwords = true }.padding(vertical = 4.dp))
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 1.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        hotwords.forEach { word ->
+                            Surface(color = if (dark) Color(0xFF202A38) else Color(0xFFE8EEF7),
+                                shape = RoundedCornerShape(30.dp), modifier = Modifier.clickable { query = word }) {
+                                Text(word, color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
                             }
                         }
-                    } else {
-                        Spacer(Modifier.height(7.dp))
                     }
                     if (section == "收藏") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -327,52 +320,39 @@ fun IntelligenceApp() {
                             Spacer(Modifier.weight(1f))
                         }
                     }
-                    when {
-                        loading && stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = accent) }
-                        error != null && stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(error ?: "", color = muted)
-                                Button(onClick = { scope.launch { refresh() } }) { Text("重新加载") }
+                    PullToRefreshBox(
+                        isRefreshing = loading,
+                        onRefresh = { if (!loading) scope.launch { refresh() } },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        when {
+                            loading && stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = accent)
                             }
-                        }
-                        visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(if (section == "收藏") "还没有收藏内容" else "暂无匹配内容，试试调整筛选条件", color = muted)
-                        }
-                        else -> PullToRefreshBox(
-                            isRefreshing = loading,
-                            onRefresh = { if (!loading) scope.launch { refresh() } },
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            LazyColumn(
+                            error != null && visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(error ?: "", color = muted)
+                                    Button(onClick = { if (!loading) scope.launch { refresh() } }) { Text("重新加载") }
+                                    Text("也可以下拉页面重试", color = muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(if (section == "收藏") "还没有收藏内容" else "暂无匹配内容", color = muted)
+                                    Text("下拉即可重新加载", color = muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            else -> LazyColumn(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                            if (section == "首页" && visible.isNotEmpty()) {
-                                item {
-                                    Text("今日精选", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp))
-                                    StoryCard(visible.first(), bookmarks.contains(visible.first().link),
-                                        { toggleBookmark(bookmarks, visible.first(), prefs) },
-                                        { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(visible.first().link))) } },
-                                        { shareStory(context, visible.first()) }, featured = true)
-                                    Text("最新动态", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
-                                }
-                                items(visible.drop(1), key = { it.link }) { story ->
-                                    StoryCard(story, bookmarks.contains(story.link),
-                                        { toggleBookmark(bookmarks, story, prefs) },
-                                        { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
-                                        { shareStory(context, story) })
-                                }
-                            } else {
                                 items(visible, key = { it.link }) { story ->
                                     StoryCard(story, bookmarks.contains(story.link),
                                         { toggleBookmark(bookmarks, story, prefs) },
                                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
                                         { shareStory(context, story) })
                                 }
-                            }
-                            item { Spacer(Modifier.height(12.dp)) }
+                                item { Spacer(Modifier.height(12.dp)) }
                             }
                         }
                     }
@@ -699,46 +679,56 @@ private fun formatStoryTime(story: Story): String {
 
 private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
     val searches = listOf(
-        SearchFeed("FSD Tesla software update OTA version", "智能驾驶", "版本更新"),
-        SearchFeed("华为 ADS 乾崑智驾 OTA 小鹏 XNGP 理想 AD Max 蔚来 NOP 版本更新", "智能驾驶", "版本更新"),
-        SearchFeed("智能驾驶 辅助驾驶 OTA 推送 新版本 版本号", "智能驾驶", "版本更新"),
-        SearchFeed("Alex智能车研究所 智驾纽北 辅助驾驶系统实测", "智能驾驶", "行业动态"),
-        SearchFeed("智驾先生 城市NOA 高速NOA 辅助驾驶实测", "智能驾驶", "行业动态"),
-        SearchFeed("电动知士大雨 特斯拉 FSD 版本实测", "智能驾驶", "行业动态"),
-        SearchFeed("Dirty Tesla Chuck Cook AI DRIVR Whole Mars Catalog FSD test", "智能驾驶", "行业动态"),
-        SearchFeed("自动驾驶 量产 技术进展 安全 产业政策", "智能驾驶", "行业动态"),
-        SearchFeed("OpenAI GPT model release ChatGPT new model", "AI", "行业动态"),
-        SearchFeed("Google DeepMind Gemini model release research", "AI", "行业动态"),
-        SearchFeed("Anthropic Claude model release AI research", "AI", "行业动态"),
-        SearchFeed("Meta Llama open source model release", "AI", "行业动态"),
-        SearchFeed("AI agent autonomous agent product launch benchmark", "AI", "行业动态"),
-        SearchFeed("embodied AI humanoid robot foundation model robotics", "AI", "行业动态"),
-        SearchFeed("AI chips GPU accelerator computing infrastructure", "AI", "行业动态"),
-        SearchFeed("multimodal model reasoning coding model benchmark release", "AI", "行业动态")
+        // 国内智驾关键词优先，海外资讯作为补充。
+        SearchFeed("华为 ADS 乾崑智驾 OTA 版本更新", "智能驾驶", "版本更新"),
+        SearchFeed("小鹏 XNGP XOS 智驾版本 OTA 推送", "智能驾驶", "版本更新"),
+        SearchFeed("理想 AD Max NOA 智能驾驶 OTA", "智能驾驶", "版本更新"),
+        SearchFeed("蔚来 NOP+ 智驾系统 OTA 更新", "智能驾驶", "版本更新"),
+        SearchFeed("卓驭 Momenta 元戎启行 智驾 量产 技术进展", "智能驾驶", "行业动态"),
+        SearchFeed("中国 智能驾驶 城市 NOA 端到端 VLA 实测", "智能驾驶", "行业动态"),
+        SearchFeed("智能网联汽车 自动驾驶 政策 量产 新技术", "智能驾驶", "行业动态"),
+        SearchFeed("Tesla FSD Waymo autonomous driving software update", "智能驾驶", "行业动态"),
+        SearchFeed("OpenAI ChatGPT 新模型 发布", "AI", "行业动态"),
+        SearchFeed("DeepSeek Qwen 通义 千问 大模型 发布", "AI", "行业动态"),
+        SearchFeed("智谱 MiniMax Kimi 大模型 AI Agent", "AI", "行业动态"),
+        SearchFeed("Google DeepMind Gemini Anthropic Claude model release", "AI", "行业动态")
     )
-    // Fetch independent feeds concurrently so one slow provider does not delay every other feed.
+    // 国内资讯检索优先，并以国内科技媒体 RSS 补充。
     val tasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
     searches.forEach { feed ->
-        tasks.add(java.util.concurrent.Callable { runCatching { fetchRss(feed) }.getOrDefault(emptyList()) })
+        tasks.add(java.util.concurrent.Callable { runCatching { fetchRss(feed, daysWindow) }.getOrDefault(emptyList()) })
     }
+    tasks.add(java.util.concurrent.Callable {
+        runCatching { fetchRssUrl("https://36kr.com/feed", "36氪", "智能驾驶", "行业动态")
+            .filter { isRelevantChinaTech(it.title) } }.getOrDefault(emptyList())
+    })
     if (includeYouTube) {
-        listOf("Dirty Tesla FSD software update test", "Chuck Cook Tesla FSD version test drive",
-            "AI DRIVR Tesla FSD real world test", "Whole Mars Catalog FSD testing",
-            "Tesla FSD latest software update real world test", "Waymo robotaxi autonomous driving test",
-            "Huawei ADS intelligent driving road test", "China NOA autonomous driving road test").forEach { query ->
+        listOf("华为 ADS 城区智驾实测", "小鹏 XNGP 城市 NOA 实测",
+            "理想 AD Max 城区 NOA 实测", "卓驭 智驾 实测",
+            "Momenta 城市 NOA 实测", "特斯拉 FSD 中国 实测",
+            "Waymo robotaxi autonomous driving test").forEach { query ->
             tasks.add(java.util.concurrent.Callable { runCatching { fetchYouTubeVideos(query) }.getOrDefault(emptyList()) })
         }
     }
     if (includeBilibili) {
-        listOf("智驾 实测", "华为 ADS 城区 NCA 实测", "特斯拉 FSD 实测",
-            "Alex智能车研究所 智驾实测", "智驾先生 城区NOA 实测",
-            "电动知士大雨 特斯拉 FSD 实测").forEach { query ->
+        listOf("智驾 实测", "华为 ADS 城区 NCA 实测", "小鹏 XNGP 实测",
+            "理想 AD Max 实测", "卓驭 智驾 实测", "Momenta 智驾 实测",
+            "特斯拉 FSD 实测", "Robotaxi 自动驾驶 实测").forEach { query ->
             tasks.add(java.util.concurrent.Callable { runCatching { fetchBilibiliVideos(query) }.getOrDefault(emptyList()) })
         }
     }
-    val executor = java.util.concurrent.Executors.newFixedThreadPool(8)
-    val fetched = try {
-        executor.invokeAll(tasks).flatMap { future -> runCatching { future.get() }.getOrDefault(emptyList()) }
+    val executor = java.util.concurrent.Executors.newFixedThreadPool(12)
+    val completion = java.util.concurrent.ExecutorCompletionService<List<Story>>(executor)
+    val fetched = mutableListOf<Story>()
+    try {
+        tasks.forEach { completion.submit(it) }
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(14)
+        repeat(tasks.size) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0L) return@repeat
+            val future = completion.poll(remaining, java.util.concurrent.TimeUnit.NANOSECONDS) ?: return@repeat
+            runCatching { fetched.addAll(future.get()) }
+        }
     } finally {
         executor.shutdownNow()
     }
@@ -865,8 +855,8 @@ private fun fetchBilibiliVideos(query: String): List<Story> {
 
 private data class SearchFeed(val term: String, val category: String, val kind: String)
 
-private fun fetchRss(feed: SearchFeed): List<Story> {
-    val encoded = URLEncoder.encode(feed.term, "UTF-8")
+private fun fetchRss(feed: SearchFeed, daysWindow: Int): List<Story> {
+    val encoded = URLEncoder.encode("${feed.term} when:${daysWindow}d", "UTF-8")
     val address = "https://news.google.com/rss/search?q=$encoded&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
     val connection = (URL(address).openConnection() as HttpURLConnection).apply {
         connectTimeout = 10000
@@ -923,6 +913,56 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
     } finally {
         connection.disconnect()
     }
+}
+
+private fun fetchRssUrl(address: String, sourceName: String, category: String, kind: String): List<Story> {
+    val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 4500
+        readTimeout = 5500
+        setRequestProperty("User-Agent", "ZhiJiaIntelligence/2.0 (Android RSS reader)")
+    }
+    try {
+        connection.inputStream.use { stream ->
+            val parser = Xml.newPullParser()
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            parser.setInput(stream, "UTF-8")
+            val result = mutableListOf<Story>()
+            var event = parser.eventType
+            var inItem = false
+            var title = ""
+            var link = ""
+            var published = ""
+            var description = ""
+            while (event != XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    XmlPullParser.START_TAG -> when (parser.name.lowercase(Locale.ROOT)) {
+                        "item", "entry" -> { inItem = true; title = ""; link = ""; published = ""; description = "" }
+                        "title" -> if (inItem && title.isBlank()) title = parser.nextText().trim()
+                        "link" -> if (inItem && link.isBlank()) {
+                            val href = parser.getAttributeValue(null, "href")
+                            link = href ?: parser.nextText().trim()
+                        }
+                        "pubdate", "published", "updated" -> if (inItem && published.isBlank()) published = parser.nextText().trim()
+                        "description", "summary" -> if (inItem && description.isBlank()) description = parser.nextText()
+                    }
+                    XmlPullParser.END_TAG -> if ((parser.name.equals("item", true) || parser.name.equals("entry", true)) && inItem) {
+                        if (title.isNotBlank() && link.startsWith("http")) {
+                            val time = parsePublishedAt(published)
+                            result.add(Story(title, link, sourceName, published, category, kind, extractThumbnail(description, link), time))
+                        }
+                        inItem = false
+                    }
+                }
+                event = parser.next()
+            }
+            return result
+        }
+    } finally { connection.disconnect() }
+}
+
+private fun isRelevantChinaTech(title: String): Boolean {
+    val terms = listOf("智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "NOA", "Robotaxi", "车载", "大模型", "人工智能", "AI", "机器人", "端到端", "VLA", "车企")
+    return terms.any { title.contains(it, ignoreCase = true) }
 }
 
 internal fun parsePublishedAt(value: String): Long {
