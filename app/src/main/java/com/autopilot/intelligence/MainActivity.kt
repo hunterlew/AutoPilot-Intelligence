@@ -176,7 +176,7 @@ fun IntelligenceApp() {
         matchesFocus && matchesSection && (query.isBlank() ||
             story.title.contains(query, true) || story.source.contains(query, true))
     }.sortedByDescending { it.publishedAt }
-    val editorialVisible = if (section == "行业动态") clusterRelatedEvents(visible) else visible
+    val editorialVisible = when (section) { "行业动态" -> clusterRelatedEvents(visible); "AI 前沿" -> clusterAiStories(visible); else -> visible }
 
     MaterialTheme(
         colorScheme = if (dark) androidx.compose.material3.darkColorScheme(
@@ -641,7 +641,7 @@ private fun fetchLatestRelease(currentVersion: String, channel: String): Release
         val connection = (URL(if (channel == "beta") "https://api.github.com/repos/hunterlew/AutoPilot-Intelligence/releases/tags/beta-latest" else "https://api.github.com/repos/hunterlew/AutoPilot-Intelligence/releases/latest")
             .openConnection() as HttpURLConnection).apply {
             connectTimeout = 4500
-            readTimeout = 5500
+            readTimeout = 6500
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "ZhiJiaIntelligence-Android")
         }
@@ -870,26 +870,21 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     }
 
     val videoTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
+    // Broad, balanced query set: fewer overlapping requests leave enough time
+    // for both providers to return useful results on slower mobile networks.
     val videoQueries = listOf(
         "华为 ADS 乾崑 城区道路 智驾实测",
-        "小鹏 XNGP 城市 NOA 道路实测",
-        "理想 AD Max 城市 NOA 智驾实测",
-        "蔚来 NOP+ 城区领航 辅助驾驶实测",
-        "比亚迪 天神之眼 城市领航 智驾实测",
-        "小米 HAD 城市 NOA 智驾实测",
-        "吉利 千里浩瀚 极氪 NZP 智驾实测",
-        "长城 智驾 城市道路 实测",
-        "卓驭 成行平台 城市道路 智驾实测",
-        "Momenta 城市 NOA 智驾实测",
-        "元戎启行 城市 NOA 道路实测",
-        "地平线 城市 NOA 智驾实测",
-        "轻舟智航 城市 NOA 道路实测",
-        "Waymo Robotaxi 无人驾驶 道路测试",
-        "百度 萝卜快跑 自动驾驶 实测",
-        "特斯拉 FSD 城市道路 实测",
-        "智能驾驶 多车横评 城市 NOA 对比",
-        "智驾 挑战赛 复杂路口 无保护左转 实测",
-        "高速 NOA 城市 NOA 泊车 智驾实测"
+        "小鹏 XNGP VLA 城市 NOA 智驾纽北 实测",
+        "理想 AD Max 蔚来 NOP+ 城区领航 实测",
+        "比亚迪 天神之眼 小米 HAD 城市领航 实测",
+        "吉利 极氪 长城 NZP 城市 NOA 实测",
+        "卓驭 Momenta 元戎启行 地平线 轻舟智航 智驾实测",
+        "Waymo 百度萝卜快跑 Robotaxi 道路测试",
+        "Tesla FSD city driving supervised real world test",
+        "智能驾驶 多车横评 城市 NOA 对比测试",
+        "智驾纽北 复杂路口 无保护左转 泊车 挑战实测",
+        "智驾 OTA 新版本 更新前后 道路实测",
+        "高速 NOA 城市 NOA 通勤接管 道路体验"
     )
     if (includeYouTube) videoQueries.forEach { query ->
         videoTasks.add(java.util.concurrent.Callable {
@@ -906,10 +901,10 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
     val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 15) }
     val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 12) }
-    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 14) }
+    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 19) }
     val aiStories = runCatching { aiFuture.get(16, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     val news = runCatching { newsFuture.get(13, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val videos = runCatching { videoFuture.get(15, java.util.concurrent.TimeUnit.SECONDS) }
+    val videos = runCatching { videoFuture.get(20, java.util.concurrent.TimeUnit.SECONDS) }
         .getOrDefault(emptyList())
         .map { it.copy(category = "智能驾驶", kind = "实测视频") }
     pipelineExecutor.shutdownNow()
@@ -1045,8 +1040,8 @@ private fun fetchBilibiliVideos(query: String): List<Story> {
     val address = "https://api.bilibili.com/x/web-interface/search/type?search_type=video&order=pubdate&keyword=$encoded&page=1"
     return runCatching {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 9000
-            readTimeout = 10000
+            connectTimeout = 4500
+            readTimeout = 6000
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Referer", "https://www.bilibili.com/")
         }
@@ -1225,6 +1220,84 @@ internal fun clusterRelatedEvents(stories: List<Story>): List<Story> {
         val distinctSources = ordered.map { it.source.substringBefore(" · ") }.distinct().take(3)
         main.copy(
             source = if (group.size > 1) distinctSources.joinToString(" / ") else main.source,
+            relatedCount = group.size
+        )
+    }.sortedByDescending { it.publishedAt }
+}
+
+internal fun aiModelFamily(title: String): String? {
+    val t = title.lowercase(Locale.ROOT)
+    val families = listOf(
+        "openai" to listOf("openai", "chatgpt", "gpt-", "codex", "sora"),
+        "google" to listOf("gemini", "deepmind", "google ai", "veo", "antigravity"),
+        "anthropic" to listOf("claude", "anthropic"),
+        "meta" to listOf("meta", "muse", "llama"),
+        "deepseek" to listOf("deepseek"),
+        "qwen" to listOf("qwen", "通义", "千问"),
+        "kimi" to listOf("kimi", "月之暗面"),
+        "zhipu" to listOf("智谱", "glm"),
+        "minimax" to listOf("minimax"),
+        "doubao" to listOf("豆包"),
+        "wenxin" to listOf("文心"),
+        "iflytek" to listOf("讯飞星火")
+    )
+    return families.firstOrNull { (_, keys) -> keys.any { t.contains(it) } }?.first
+        ?: listOf("具身智能", "人形机器人", "世界模型", "vla", "多模态模型").firstOrNull { t.contains(it) }
+}
+
+private fun aiTitleBigrams(value: String): Set<String> {
+    val normalized = value.lowercase(Locale.ROOT)
+        .replace(Regex("https?://\\S+"), "")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), "")
+    if (normalized.length < 2) return setOf(normalized)
+    return (0 until normalized.length - 1).map { normalized.substring(it, it + 2) }.toSet()
+}
+
+internal fun aiTitlesDescribeSameEvent(a: String, b: String): Boolean {
+    val familyA = aiModelFamily(a) ?: return false
+    if (familyA != aiModelFamily(b)) return false
+    val versionsA = Regex("(?:gpt|gemini|claude|glm|qwen)?\\s*\\d+(?:\\.\\d+){0,2}", RegexOption.IGNORE_CASE)
+        .findAll(a.lowercase(Locale.ROOT)).map { it.value.replace(" ", "") }.toSet()
+    val versionsB = Regex("(?:gpt|gemini|claude|glm|qwen)?\\s*\\d+(?:\\.\\d+){0,2}", RegexOption.IGNORE_CASE)
+        .findAll(b.lowercase(Locale.ROOT)).map { it.value.replace(" ", "") }.toSet()
+    if (versionsA.isNotEmpty() && versionsB.isNotEmpty() && versionsA != versionsB) return false
+    val left = aiTitleBigrams(a)
+    val right = aiTitleBigrams(b)
+    val dice = 2.0 * left.intersect(right).size / (left.size + right.size).coerceAtLeast(1)
+    return dice >= 0.48 || (versionsA.isNotEmpty() && versionsA == versionsB &&
+        listOf("发布", "推出", "更新", "升级", "上线", "available", "release", "launch").any {
+            a.contains(it, true) && b.contains(it, true)
+        })
+}
+
+internal fun clusterAiStories(stories: List<Story>): List<Story> {
+    val remaining = stories.toMutableList()
+    val clusters = mutableListOf<List<Story>>()
+    while (remaining.isNotEmpty()) {
+        val seed = remaining.removeAt(0)
+        val cluster = mutableListOf(seed)
+        var changed = true
+        while (changed) {
+            changed = false
+            val iterator = remaining.iterator()
+            while (iterator.hasNext()) {
+                val candidate = iterator.next()
+                if (cluster.any { aiTitlesDescribeSameEvent(it.title, candidate.title) }) {
+                    cluster.add(candidate)
+                    iterator.remove()
+                    changed = true
+                }
+            }
+        }
+        clusters.add(cluster)
+    }
+    return clusters.map { group ->
+        val main = group.maxWithOrNull(
+            compareBy<Story> { it.publishedAt }.thenBy { it.title.length }
+        ) ?: group.first()
+        val sources = group.map { it.source.substringBefore(" · ") }.distinct().take(3)
+        main.copy(
+            source = if (group.size > 1) sources.joinToString(" / ") else main.source,
             relatedCount = group.size
         )
     }.sortedByDescending { it.publishedAt }
