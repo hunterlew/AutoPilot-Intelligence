@@ -58,6 +58,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
+import org.json.JSONObject
+import java.time.Instant
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -89,7 +91,7 @@ fun IntelligenceApp() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf("今日") }
+    var section by remember { mutableStateOf("版本更新") }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -113,7 +115,7 @@ fun IntelligenceApp() {
         val matchesSection = when (section) {
             "版本更新" -> story.kind == "版本更新"
             "实测视频" -> story.kind == "实测视频"
-            "行业动态" -> story.kind == "行业动态"
+            "行业动态" -> story.kind == "行业动态" && story.category != "AI"
             "AI 前沿" -> story.category == "AI"
             "收藏" -> bookmarks.contains(story.link)
             else -> true
@@ -121,7 +123,7 @@ fun IntelligenceApp() {
         matchesSection && (query.isBlank() ||
             story.title.contains(query, ignoreCase = true) ||
             story.source.contains(query, ignoreCase = true))
-    }
+    }.sortedByDescending { it.publishedAt }
 
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme.copy(
@@ -155,14 +157,15 @@ fun IntelligenceApp() {
             },
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF0D202B), contentColor = Color(0xFF9DB2BE)) {
-                    listOf("今日", "版本更新", "实测视频", "收藏").forEach { item ->
+                    listOf("版本更新", "实测视频", "行业动态", "AI 前沿", "收藏").forEach { item ->
                         NavigationBarItem(
                             selected = section == item,
                             onClick = { section = item },
                             icon = { Text(when (item) {
-                                "今日" -> "⌂"
                                 "版本更新" -> "↻"
                                 "实测视频" -> "▶"
+                                "行业动态" -> "◈"
+                                "AI 前沿" -> "✦"
                                 else -> "★"
                             }) },
                             label = { Text(item) }
@@ -187,7 +190,8 @@ fun IntelligenceApp() {
                                 "实测视频" -> "最新实测与评测"
                                 "行业动态" -> "行业重要事件"
                                 "AI 前沿" -> "AI 最新进展"
-                                else -> "我的收藏"
+                                "收藏" -> "我的收藏"
+                                else -> "最新智驾版本"
                             },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
@@ -197,9 +201,10 @@ fun IntelligenceApp() {
                             when (section) {
                                 "版本更新" -> "重点搜索 FSD、ADS、NOA、OTA 等版本号与推送动态。注意区分已推送、早期体验和仅预告。"
                                 "实测视频" -> "优先检索道路实拍、博主评测、版本体验与横向对比；打开原文核对视频内容。"
-                                "行业动态" -> "聚焦企业发布、量产进展、组织变化与关键技术事件。"
-                                "AI 前沿" -> "关注模型发布、Agent、具身智能、算力与开源项目。"
-                                else -> "收藏的版本、视频和行业情报会显示在这里。"
+                                "行业动态" -> "聚焦企业发布、量产进展、组织变化与关键技术事件；按发布时间倒序。"
+                                "AI 前沿" -> "关注模型发布、Agent、具身智能、算力与开源项目；按发布时间倒序。"
+                                "收藏" -> "收藏的版本、视频和行业情报会显示在这里。"
+                                else -> "追踪 FSD、ADS、NOA 等智驾系统版本与 OTA 推送；按发布时间倒序。"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFB3C5CD)
@@ -284,6 +289,7 @@ fun IntelligenceApp() {
 
 @Composable
 fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -> Unit, onShare: () -> Unit) {
+    var imageFailed by remember(story.link) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
         shape = RoundedCornerShape(18.dp),
@@ -292,12 +298,26 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
     ) {
         Column(Modifier.padding(14.dp)) {
             if (story.kind == "实测视频") {
-                if (story.imageUrl.startsWith("http")) {
-                    AsyncImage(model = story.imageUrl, contentDescription = "视频缩略图",
-                        modifier = Modifier.fillMaxWidth().height(205.dp).background(Color(0xFF183441), RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                if (story.imageUrl.startsWith("http") && !imageFailed) {
+                    AsyncImage(
+                        model = story.imageUrl,
+                        contentDescription = "智驾实测视频封面",
+                        modifier = Modifier.fillMaxWidth().height(205.dp).background(Color(0xFF183441), RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop,
+                        onError = { imageFailed = true }
+                    )
                 } else {
-                    Box(Modifier.fillMaxWidth().height(130.dp), contentAlignment = Alignment.Center) {
-                        Text("▶\n实测视频\n等待来源封面", color = Color(0xFF9AB0BC), fontWeight = FontWeight.SemiBold)
+                    Box(
+                        Modifier.fillMaxWidth().height(170.dp)
+                            .background(Color(0xFF12313C), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("▶", color = Color(0xFF36D6C5), style = MaterialTheme.typography.headlineLarge)
+                            Text("智驾实测视频", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(if (imageFailed) "封面加载失败 · 点击卡片查看原视频" else "视频来源封面获取中",
+                                color = Color(0xFF9AB0BC), style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -349,17 +369,126 @@ private fun loadStories(): List<Story> {
         SearchFeed("FSD 15.2 OR FSD 15.1 OR Tesla software update OR Tesla OTA when:3d", "智能驾驶", "版本更新"),
         SearchFeed("华为 ADS 版本 OR 乾崑智驾 OTA OR 小鹏 XNGP 版本 OR 理想 AD Max OTA OR 蔚来 NOP 版本 when:14d", "智能驾驶", "版本更新"),
         SearchFeed("自动驾驶 智驾 OTA 新版本 推送 版本号 when:14d", "智能驾驶", "版本更新"),
-        SearchFeed("site:youtube.com/watch (FSD OR ADS OR NOA OR XNGP) (实测 OR 评测 OR 路测 OR first drive) when:14d", "智能驾驶", "实测视频"),
-        SearchFeed("site:bilibili.com/video (智驾 OR 自动驾驶 OR NOA) (实测 OR 评测 OR 路测) when:14d", "智能驾驶", "实测视频"),
-        SearchFeed("autonomous driving real world test video latest FSD ADS NOA when:14d", "智能驾驶", "实测视频"),
         SearchFeed("自动驾驶 企业 发布 量产 组织变化 技术进展 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("AI model release OR agent OR embodied AI OR robotics when:14d", "AI", "行业动态")
     )
-    val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-    return searches.flatMap { feed -> fetchRss(feed) }
+    val videoStories = listOf(
+        fetchYouTubeVideos("Tesla FSD real world test"),
+        fetchYouTubeVideos("Huawei ADS intelligent driving test"),
+        fetchYouTubeVideos("China NOA autonomous driving road test"),
+        fetchBilibiliVideos("智驾 实测"),
+        fetchBilibiliVideos("华为 ADS 城区 NCA 实测"),
+        fetchBilibiliVideos("特斯拉 FSD 实测")
+    ).flatten()
+    val cutoff = System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000
+    return (searches.flatMap { feed -> fetchRss(feed) } + videoStories)
         .distinctBy { it.link }
         .filter { it.publishedAt >= cutoff }
         .sortedByDescending { it.publishedAt }
+}
+
+private fun fetchYouTubeVideos(query: String): List<Story> {
+    val encoded = URLEncoder.encode(query, "UTF-8")
+    val address = "https://www.youtube.com/feeds/videos.xml?search_query=$encoded"
+    return runCatching {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 9000
+            readTimeout = 10000
+            setRequestProperty("User-Agent", "Mozilla/5.0 ZhiJiaIntelligence")
+        }
+        try {
+            connection.inputStream.use { stream ->
+                val parser = Xml.newPullParser()
+                parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+                parser.setInput(stream, "UTF-8")
+                val result = mutableListOf<Story>()
+                var inEntry = false
+                var title = ""
+                var link = ""
+                var published = ""
+                var author = "YouTube"
+                var thumbnail = ""
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    when (event) {
+                        XmlPullParser.START_TAG -> when (parser.name) {
+                            "entry" -> {
+                                inEntry = true
+                                title = ""
+                                link = ""
+                                published = ""
+                                author = "YouTube"
+                                thumbnail = ""
+                            }
+                            "title" -> if (inEntry && title.isBlank()) title = parser.nextText().trim()
+                            "link" -> if (inEntry && (parser.getAttributeValue(null, "rel") == "alternate" || link.isBlank())) {
+                                link = parser.getAttributeValue(null, "href").orEmpty()
+                            }
+                            "published" -> if (inEntry) published = parser.nextText().trim()
+                            "name" -> if (inEntry && author == "YouTube") author = parser.nextText().trim()
+                            "thumbnail" -> if (inEntry && thumbnail.isBlank()) {
+                                thumbnail = parser.getAttributeValue(null, "url").orEmpty()
+                            }
+                        }
+                        XmlPullParser.END_TAG -> if (parser.name == "entry" && inEntry) {
+                            val videoId = Regex("""(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/shorts/)([A-Za-z0-9_-]{11})""")
+                                .find(link)?.groupValues?.getOrNull(1)
+                            val image = thumbnail.ifBlank { videoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }.orEmpty() }
+                            val timestamp = runCatching { Instant.parse(published).toEpochMilli() }.getOrDefault(0L)
+                            if (title.isNotBlank() && link.startsWith("http")) {
+                                result.add(Story(title, link, "YouTube · $author", published, "智能驾驶", "实测视频", image, timestamp))
+                            }
+                            inEntry = false
+                        }
+                    }
+                    event = parser.next()
+                }
+                result
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault(emptyList())
+}
+
+private fun fetchBilibiliVideos(query: String): List<Story> {
+    val encoded = URLEncoder.encode(query, "UTF-8")
+    val address = "https://api.bilibili.com/x/web-interface/search/type?search_type=video&order=pubdate&keyword=$encoded&page=1"
+    return runCatching {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 9000
+            readTimeout = 10000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            setRequestProperty("Referer", "https://www.bilibili.com/")
+        }
+        try {
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val items = JSONObject(body).optJSONObject("data")?.optJSONArray("result") ?: return@runCatching emptyList()
+            val result = mutableListOf<Story>()
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val bvid = item.optString("bvid")
+                if (bvid.isBlank()) continue
+                val rawTitle = item.optString("title").replace(Regex("<[^>]+>"), "")
+                val title = android.text.Html.fromHtml(rawTitle, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                val rawPic = item.optString("pic")
+                val image = when {
+                    rawPic.startsWith("//") -> "https:$rawPic"
+                    rawPic.startsWith("http") -> rawPic
+                    else -> ""
+                }
+                val timestamp = item.optLong("pubdate") * 1000L
+                val author = item.optString("author", "创作者")
+                val link = item.optString("arcurl").ifBlank { "https://www.bilibili.com/video/$bvid" }
+                if (title.isNotBlank()) {
+                    result.add(Story(title, link, "哔哩哔哩 · $author", timestamp.toString(), "智能驾驶", "实测视频", image, timestamp))
+                }
+            }
+            result
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault(emptyList())
 }
 
 private data class SearchFeed(val term: String, val category: String, val kind: String)
