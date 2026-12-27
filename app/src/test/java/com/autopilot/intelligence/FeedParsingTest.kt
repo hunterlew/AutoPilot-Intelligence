@@ -74,6 +74,8 @@ class FeedParsingTest {
     fun videoFeedRequiresDrivingContextAndTestEvidence() {
         assertTrue(isRelevantDrivingVideo("华为 ADS 城区道路智驾实测"))
         assertTrue(isRelevantDrivingVideo("小鹏 XNGP 复杂路况挑战"))
+        assertTrue(isRelevantDrivingVideo("NOA 城市道路第一视角实拍"))
+        assertTrue(isRelevantDrivingVideo("城区领航 行车记录仪通勤实测"))
         assertTrue(!isRelevantDrivingVideo("特斯拉新车发布会完整回顾"))
         assertTrue(!isRelevantDrivingVideo("普通汽车试驾体验"))
     }
