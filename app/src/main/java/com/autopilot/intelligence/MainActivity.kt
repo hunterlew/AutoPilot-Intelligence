@@ -254,7 +254,6 @@ fun IntelligenceApp() {
             ) {
                 if (section == "设置") {
                     SettingsPage(
-                        { section = previousSection },
                         themeMode, { themeMode = it; prefs.edit().putString("theme", it).apply() },
                         youtubeEnabled, { youtubeEnabled = it; prefs.edit().putBoolean("youtube", it).apply(); scope.launch { refresh() } },
                         bilibiliEnabled, { bilibiliEnabled = it; prefs.edit().putBoolean("bilibili", it).apply(); scope.launch { refresh() } },
@@ -451,7 +450,6 @@ private fun shareStory(context: android.content.Context, story: Story) {
 
 @Composable
 fun SettingsPage(
-    onBack: () -> Unit,
     theme: String, onTheme: (String) -> Unit,
     youtube: Boolean, onYoutube: (Boolean) -> Unit,
     bilibili: Boolean, onBilibili: (Boolean) -> Unit,
@@ -470,15 +468,11 @@ fun SettingsPage(
         modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp)
     ) {
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 2.dp)
             ) {
-                TextButton(onClick = onBack) { Text("‹ 返回") }
-                Column(Modifier.weight(1f)) {
-                    Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = foreground)
-                    Text("按你的阅读习惯调整体验", style = MaterialTheme.typography.bodySmall, color = muted)
-                }
+                Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = foreground)
+                Text("按你的阅读习惯调整体验", style = MaterialTheme.typography.bodySmall, color = muted)
             }
         }
         item {
