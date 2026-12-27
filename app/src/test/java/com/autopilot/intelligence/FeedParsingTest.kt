@@ -187,4 +187,18 @@ class FeedParsingTest {
         assertEquals(2, mergeStoryCache(emptyList(), stories, cutoff = 1L, maxItems = 2).size)
     }
 
+    @Test
+    fun comparesPrereleaseBuildNumbersNumerically() {
+        assertTrue(compareVersions("2.0.0-dev.104", "2.0.0-dev.103") > 0)
+        assertTrue(compareVersions("2.0.0-dev.9", "2.0.0-dev.10") < 0)
+        assertEquals(0, compareVersions("2.0.0-dev.104", "2.0.0-dev.104"))
+    }
+
+    @Test
+    fun stableReleaseRanksAboveItsPrerelease() {
+        assertTrue(compareVersions("2.0.0", "2.0.0-dev.104") > 0)
+        assertTrue(compareVersions("2.0.0-dev.104", "2.0.0") < 0)
+        assertTrue(compareVersions("2.0.1-dev.1", "2.0.0") > 0)
+    }
+
 }
