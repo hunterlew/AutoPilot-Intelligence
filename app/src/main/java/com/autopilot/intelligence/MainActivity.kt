@@ -258,6 +258,20 @@ fun IntelligenceApp() {
                                     runCatching {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link)))
                                     }
+                                },
+                                onShare = {
+                                    val shareText = buildString {
+                                        append(story.title)
+                                        append("\n来源：").append(story.source)
+                                        if (story.published.isNotBlank()) append("\n时间：").append(story.published)
+                                        append("\n").append(story.link)
+                                    }
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, story.title)
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "分享智驾情报"))
                                 }
                             )
                         }
@@ -269,7 +283,7 @@ fun IntelligenceApp() {
 }
 
 @Composable
-fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -> Unit) {
+fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -> Unit, onShare: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
         shape = RoundedCornerShape(18.dp),
@@ -304,9 +318,15 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = if (saved) "★ 已收藏" else "☆ 收藏",
-                    color = if (saved) Color(0xFFB07820) else Color(0xFF65757D),
+                    color = if (saved) Color(0xFFB07820) else Color(0xFF9DB2BE),
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.clickable(onClick = onBookmark).padding(4.dp)
+                    modifier = Modifier.clickable(onClick = onBookmark).padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+                Text(
+                    text = "↗ 分享",
+                    color = Color(0xFF65CFC3),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.clickable(onClick = onShare).padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
                 )
             }
             Spacer(Modifier.height(8.dp))
