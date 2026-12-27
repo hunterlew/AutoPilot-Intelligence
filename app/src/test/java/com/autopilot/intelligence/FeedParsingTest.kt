@@ -18,6 +18,14 @@ class FeedParsingTest {
     }
 
     @Test
+    fun keepsStoriesWithUnknownPublicationDatesInsteadOfDroppingThem() {
+        val cutoff = 1_000_000L
+        assertTrue(isStoryWithinWindow(0L, cutoff))
+        assertTrue(isStoryWithinWindow(900_000L, cutoff).not())
+        assertTrue(isStoryWithinWindow(1_000_000L, cutoff))
+    }
+
+    @Test
     fun extractsHttpsThumbnailFromDescription() {
         val actual = extractThumbnail(
             """<p><img src="https://cdn.example.com/thumb.jpg"></p>""",

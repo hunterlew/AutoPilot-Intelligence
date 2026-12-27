@@ -93,8 +93,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun IntelligenceApp() {
     val context = LocalContext.current
-    val stories = remember { mutableStateListOf<Story>() }
     val prefs = remember { context.getSharedPreferences("zhijia_preferences", android.content.Context.MODE_PRIVATE) }
+    val stories = remember { mutableStateListOf<Story>().apply { addAll(readStories(prefs, "stories_cache")) } }
     val bookmarks = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("bookmarks", emptySet())?.toSet().orEmpty()) } }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -131,9 +131,15 @@ fun IntelligenceApp() {
         error = null
         try {
             val fresh = withContext(Dispatchers.IO) { loadStories(youtubeEnabled, bilibiliEnabled, daysWindow) }
-            stories.clear()
-            stories.addAll(fresh.distinctBy { it.link }.sortedByDescending { it.publishedAt }.take(120))
-            if (fresh.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
+            if (fresh.isNotEmpty()) {
+                val latest = fresh.distinctBy { it.link }.sortedByDescending { it.publishedAt }.take(120)
+                stories.clear()
+                stories.addAll(latest)
+                prefs.edit().putString("stories_cache", serializeStories(latest)).apply()
+                val saved = readStories(prefs, "bookmark_story_cache").associateBy { it.link }.toMutableMap()
+                latest.filter { bookmarks.contains(it.link) }.forEach { saved[it.link] = it }
+                prefs.edit().putString("bookmark_story_cache", serializeStories(saved.values.toList())).apply()
+            } else if (stories.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
         } catch (e: Exception) {
             error = "暂时无法连接公开情报源，请检查网络后重试。"
         } finally { loading = false }
@@ -145,7 +151,8 @@ fun IntelligenceApp() {
 
     LaunchedEffect(Unit) { refresh() }
 
-    val visible = stories.filter { story ->
+    val sourceStories = if (section == "收藏") (stories.toList() + readStories(prefs, "bookmark_story_cache")).distinctBy { it.link } else stories
+    val visible = sourceStories.filter { story ->
         val matchesFocus = when {
             story.title.contains("Tesla", true) || story.title.contains("特斯拉", true) || story.source.contains("Tesla", true) -> focusTesla
             story.category == "AI" -> focusAI
@@ -345,7 +352,7 @@ fun IntelligenceApp() {
                                     Text("今日精选", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp))
                                     StoryCard(visible.first(), bookmarks.contains(visible.first().link),
-                                        { toggleBookmark(bookmarks, visible.first().link, prefs) },
+                                        { toggleBookmark(bookmarks, visible.first(), prefs) },
                                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(visible.first().link))) } },
                                         { shareStory(context, visible.first()) }, featured = true)
                                     Text("最新动态", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
@@ -353,7 +360,7 @@ fun IntelligenceApp() {
                                 }
                                 items(visible.drop(1), key = { it.link }) { story ->
                                     StoryCard(story, bookmarks.contains(story.link),
-                                        { toggleBookmark(bookmarks, story.link, prefs) },
+                                        { toggleBookmark(bookmarks, story, prefs) },
                                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
                                         { shareStory(context, story) })
                                 }
@@ -375,9 +382,17 @@ fun IntelligenceApp() {
     }
 }
 
-private fun toggleBookmark(bookmarks: androidx.compose.runtime.snapshots.SnapshotStateList<String>, link: String, prefs: android.content.SharedPreferences) {
-    if (bookmarks.contains(link)) bookmarks.remove(link) else bookmarks.add(link)
-    prefs.edit().putStringSet("bookmarks", bookmarks.toSet()).apply()
+private fun toggleBookmark(bookmarks: androidx.compose.runtime.snapshots.SnapshotStateList<String>, story: Story, prefs: android.content.SharedPreferences) {
+    val snapshots = readStories(prefs, "bookmark_story_cache").associateBy { it.link }.toMutableMap()
+    if (bookmarks.contains(story.link)) {
+        bookmarks.remove(story.link)
+        snapshots.remove(story.link)
+    } else {
+        bookmarks.add(story.link)
+        snapshots[story.link] = story
+    }
+    prefs.edit().putStringSet("bookmarks", bookmarks.toSet())
+        .putString("bookmark_story_cache", serializeStories(snapshots.values.toList())).apply()
 }
 
 private fun prefsHotwords(context: android.content.Context): Set<String> {
@@ -649,6 +664,31 @@ private fun compareVersions(a: String, b: String): Int {
     return 0
 }
 
+internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean = publishedAt <= 0L || publishedAt >= cutoff
+
+private fun serializeStories(stories: List<Story>): String {
+    val array = org.json.JSONArray()
+    stories.distinctBy { it.link }.forEach { story ->
+        array.put(JSONObject().apply {
+            put("title", story.title); put("link", story.link); put("source", story.source)
+            put("published", story.published); put("category", story.category); put("kind", story.kind)
+            put("imageUrl", story.imageUrl); put("publishedAt", story.publishedAt)
+        })
+    }
+    return array.toString()
+}
+
+private fun readStories(prefs: android.content.SharedPreferences, key: String): List<Story> = runCatching {
+    val array = org.json.JSONArray(prefs.getString(key, "[]") ?: "[]")
+    (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index) ?: return@mapNotNull null
+        val link = item.optString("link")
+        if (!link.startsWith("http")) return@mapNotNull null
+        Story(item.optString("title"), link, item.optString("source"), item.optString("published"),
+            item.optString("category"), item.optString("kind"), item.optString("imageUrl"), item.optLong("publishedAt"))
+    }
+}.getOrDefault(emptyList())
+
 private fun formatStoryTime(story: Story): String {
     val timestamp = if (story.publishedAt > 0L) story.publishedAt else parsePublishedAt(story.published)
     return if (timestamp > 0L) "发布于 " + SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(timestamp))
@@ -697,7 +737,7 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
     return (searches.flatMap { feed -> runCatching { fetchRss(feed) }.getOrDefault(emptyList()) } + videoStories)
         .distinctBy { it.link }
-        .filter { it.publishedAt >= cutoff }
+        .filter { isStoryWithinWindow(it.publishedAt, cutoff) }
         .sortedByDescending { it.publishedAt }
 }
 
