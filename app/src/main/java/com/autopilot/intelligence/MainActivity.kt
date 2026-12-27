@@ -978,7 +978,7 @@ internal fun isRelevantChinaTech(title: String): Boolean {
         "Kimi", "智谱", "MiniMax", "ChatGPT", "GPT", "LLM", "AI Agent"
     )
     return terms.any { title.contains(it, ignoreCase = true) } ||
-        Regex("""\\bAI\\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)
+        Regex("""\bAI\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)
 }
 
 private fun inferCategory(title: String, fallback: String): String {
@@ -986,7 +986,7 @@ private fun inferCategory(title: String, fallback: String): String {
     if (drivingTerms.any { title.contains(it, ignoreCase = true) }) return "智能驾驶"
     val aiTerms = listOf("大模型", "人工智能", "DeepSeek", "Qwen", "通义", "Kimi", "智谱", "MiniMax", "ChatGPT", "GPT", "LLM", "AI Agent", "机器人")
     return if (aiTerms.any { title.contains(it, ignoreCase = true) } ||
-        Regex("""\\bAI\\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)) "AI" else fallback
+        Regex("""\bAI\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)) "AI" else fallback
 }
 
 internal fun parsePublishedAt(value: String): Long {
