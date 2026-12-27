@@ -105,7 +105,7 @@ fun IntelligenceApp() {
     var latestVersion by remember { mutableStateOf("") }
     var releaseNotes by remember { mutableStateOf("") }
     var downloadUrl by remember { mutableStateOf("") }
-    val currentVersion = "1.6.0"
+    val currentVersion = "1.7.0"
     val scope = rememberCoroutineScope()
     val dark = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val bg = if (dark) Color(0xFF101114) else Color(0xFFF5F5F7)
@@ -229,8 +229,9 @@ fun IntelligenceApp() {
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("搜索版本号、车型、公司或来源") },
-                    placeholder = { Text("例如：FSD 15.2、ADS、XNGP、端到端") }
+                    label = null,
+                    placeholder = { Text("搜索资讯、车型、版本或创作者") },
+                    shape = RoundedCornerShape(16.dp)
                 )
                 Spacer(Modifier.height(8.dp))
 
@@ -310,54 +311,67 @@ fun SettingsPage(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
         item {
             Spacer(Modifier.height(8.dp))
-            Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = foreground)
-            Text("按你的阅读习惯整理智驾情报", color = muted, style = MaterialTheme.typography.bodyMedium)
+            Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = foreground)
         }
         item { PreferenceGroup("外观", panel, muted) {
-            PreferenceChoices("主题外观", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
+            PreferenceChoices("主题", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
         } }
-        item { PreferenceGroup("关注偏好", panel, muted) {
-            PreferenceToggle("特斯拉 / FSD", "海外智驾与 Tesla 动态", tesla, onTesla, accent, muted)
-            PreferenceToggle("中国智驾品牌", "华为、小鹏、理想、蔚来等", china, onChina, accent, muted)
-            PreferenceToggle("AI 前沿", "模型、算力、具身智能与 Agent", ai, onAi, accent, muted)
+        item { PreferenceGroup("关注方向", panel, muted) {
+            PreferenceToggle("特斯拉 / FSD", "海外智驾动态", tesla, onTesla, accent, muted)
+            PreferenceToggle("中国智驾", "华为、小鹏、理想、蔚来等", china, onChina, accent, muted)
+            PreferenceToggle("AI 前沿", "模型、算力与具身智能", ai, onAi, accent, muted)
         } }
-        item { PreferenceGroup("视频来源", panel, muted) {
-            PreferenceToggle("YouTube", "海外官方频道与道路实测", youtube, onYoutube, accent, muted)
-            PreferenceToggle("哔哩哔哩", "国内创作者与实测内容", bilibili, onBilibili, accent, muted)
+        item { PreferenceGroup("视频平台", panel, muted) {
+            PreferenceToggle("YouTube", "海外官方与道路实测", youtube, onYoutube, accent, muted)
+            PreferenceToggle("哔哩哔哩", "国内媒体与评测创作者", bilibili, onBilibili, accent, muted)
         } }
         item { PreferenceGroup("内容范围", panel, muted) {
-            PreferenceChoices("保留最近内容", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
+            PreferenceChoices("时间范围", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
         } }
         item { PreferenceGroup("关于", panel, muted) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Text("智驾情报", color = foreground, fontWeight = FontWeight.SemiBold)
-                Text("当前版本  $currentVersion", color = muted, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-                Text("版本变更", color = foreground, fontWeight = FontWeight.Medium)
-                Text("1.6.0  ·  浅色图标、关于与更新检测、栏目搜索布局统一、视频发布时间优化。",
-                    color = muted, style = MaterialTheme.typography.bodySmall)
-                Text("1.5.0  ·  系统主题、YouTube / 哔哩哔哩来源设置与关注偏好。",
-                    color = muted, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(12.dp))
-                Text(updateStatus, color = accent, style = MaterialTheme.typography.bodySmall)
-                if (latestVersion.isNotBlank()) {
-                    Text("最新版本  $latestVersion", color = foreground, style = MaterialTheme.typography.bodyMedium)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("智驾情报", color = foreground, fontWeight = FontWeight.SemiBold)
+                    Text("版本 $currentVersion", color = muted, style = MaterialTheme.typography.bodySmall)
                 }
-                if (releaseNotes.isNotBlank()) {
-                    Text(releaseNotes.take(700), color = muted, style = MaterialTheme.typography.bodySmall)
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onCheckUpdates) { Text("检查更新") }
-                    if (downloadUrl.isNotBlank()) Button(onClick = onDownloadUpdate) { Text("下载并更新") }
+                Surface(
+                    color = accent.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.clickable(onClick = onCheckUpdates)
+                ) {
+                    Text("检查更新", color = accent, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp))
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(updateStatus, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                if (latestVersion.isNotBlank() && latestVersion != currentVersion) {
+                    Text("最新 $latestVersion", color = accent, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            if (downloadUrl.isNotBlank()) {
+                Surface(
+                    color = accent,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onDownloadUpdate)
+                ) {
+                    Text("下载并更新", color = if (accent == Color(0xFF8DE9DD)) Color(0xFF10201E) else Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+            if (releaseNotes.isNotBlank() && latestVersion.isNotBlank() && latestVersion != currentVersion) {
+                Text(releaseNotes.take(140), color = muted, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+            }
         } }
-        item {
-            Text("设置保存在本机。平台访问能力取决于当前网络；关闭来源后，刷新时将不再请求该平台。",
-                color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-            Spacer(Modifier.height(24.dp))
-        }
+        item { Spacer(Modifier.height(22.dp)) }
     }
 }
 
@@ -532,25 +546,35 @@ private fun formatStoryTime(story: Story): String {
 
 private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
     val searches = listOf(
-        SearchFeed("FSD 15.2 OR FSD 15.1 OR Tesla software update OR Tesla OTA when:3d", "智能驾驶", "版本更新"),
-        SearchFeed("华为 ADS 版本 OR 乾崑智驾 OTA OR 小鹏 XNGP 版本 OR 理想 AD Max OTA OR 蔚来 NOP 版本 when:14d", "智能驾驶", "版本更新"),
-        SearchFeed("自动驾驶 智驾 OTA 新版本 推送 版本号 when:14d", "智能驾驶", "版本更新"),
-        SearchFeed("自动驾驶 企业 发布 量产 组织变化 技术进展 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("AI model release OR agent OR embodied AI OR robotics when:14d", "AI", "行业动态")
+        SearchFeed("FSD Tesla software update OTA version when:7d", "智能驾驶", "版本更新"),
+        SearchFeed("华为 ADS 乾崑智驾 OTA 小鹏 XNGP 理想 AD Max 蔚来 NOP 版本更新 when:14d", "智能驾驶", "版本更新"),
+        SearchFeed("智能驾驶 辅助驾驶 OTA 推送 新版本 版本号 when:14d", "智能驾驶", "版本更新"),
+        SearchFeed("Alex智能车研究所 智驾纽北 智驾评测 实测 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("智驾先生 智能车工作室 懂车帝 智驾横评 实测 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("大家车言论 E电园 汽车之家 智驾评测 辅助驾驶 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("自动驾驶 量产 技术进展 安全 产业政策 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("AI model release agent embodied AI robotics when:14d", "AI", "行业动态")
     )
     val videoStories = buildList {
         if (includeYouTube) {
             addAll(fetchYouTubeVideos("Tesla FSD latest software update real world test"))
             addAll(fetchYouTubeVideos("Tesla FSD owner drive review"))
-            addAll(fetchYouTubeVideos("Tesla official FSD autonomous driving"))
             addAll(fetchYouTubeVideos("Waymo robotaxi latest ride autonomous driving test"))
             addAll(fetchYouTubeVideos("Huawei ADS intelligent driving road test"))
             addAll(fetchYouTubeVideos("China NOA autonomous driving road test"))
+            addAll(fetchYouTubeVideos("Chinese intelligent driving road test review"))
         }
         if (includeBilibili) {
             addAll(fetchBilibiliVideos("智驾 实测"))
             addAll(fetchBilibiliVideos("华为 ADS 城区 NCA 实测"))
             addAll(fetchBilibiliVideos("特斯拉 FSD 实测"))
+            addAll(fetchBilibiliVideos("智驾纽北 Alex智能车研究所"))
+            addAll(fetchBilibiliVideos("智驾先生 城区智驾实测"))
+            addAll(fetchBilibiliVideos("汽车之家 智能车工作室 智驾"))
+            addAll(fetchBilibiliVideos("大家车言论 智驾横评"))
+            addAll(fetchBilibiliVideos("懂车帝 智驾实测 横评"))
+            addAll(fetchBilibiliVideos("E电园 智驾评测"))
+            addAll(fetchBilibiliVideos("麻薯说车 辅助驾驶实测"))
         }
     }
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
