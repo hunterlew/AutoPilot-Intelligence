@@ -105,7 +105,7 @@ fun IntelligenceApp() {
     var latestVersion by remember { mutableStateOf("") }
     var releaseNotes by remember { mutableStateOf("") }
     var downloadUrl by remember { mutableStateOf("") }
-    val currentVersion = "1.7.0"
+    val currentVersion = BuildConfig.VERSION_NAME
     val scope = rememberCoroutineScope()
     val dark = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val bg = if (dark) Color(0xFF101114) else Color(0xFFF5F5F7)
