@@ -890,15 +890,6 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         })
     }
     val newsTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
-    newsSearches.forEach { feed ->
-        newsTasks.add(java.util.concurrent.Callable {
-            runCatching {
-                fetchRss(feed, daysWindow)
-                    .filter { if (feed.category == "AI") isRelevantAi(it.title) else isRelevantDriving(it.title) }
-                    .map { it.copy(category = feed.category, kind = inferStoryKind(it.title, it.kind)) }
-            }.getOrDefault(emptyList())
-        })
-    }
     // Independent editorial/RSS sources add reporting beyond keyword search.
     listOf(
         Triple("https://36kr.com/feed", "36氪", "all"),
@@ -920,6 +911,16 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         })
     }
 
+
+    newsSearches.forEach { feed ->
+        newsTasks.add(java.util.concurrent.Callable {
+            runCatching {
+                fetchRss(feed, daysWindow)
+                    .filter { if (feed.category == "AI") isRelevantAi(it.title) else isRelevantDriving(it.title) }
+                    .map { it.copy(category = feed.category, kind = inferStoryKind(it.title, it.kind)) }
+            }.getOrDefault(emptyList())
+        })
+    }
     val videoTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
     // Broad, balanced query set: fewer overlapping requests leave enough time
     // for both providers to return useful results on slower mobile networks.
