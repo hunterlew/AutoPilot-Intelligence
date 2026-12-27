@@ -7,6 +7,10 @@ import android.util.Xml
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -121,18 +125,22 @@ fun IntelligenceApp() {
 
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme.copy(
-            primary = Color(0xFF176B87),
+            primary = Color(0xFF36D6C5),
             secondary = Color(0xFF64A6A6),
-            background = Color(0xFFF5F7F9)
+            background = Color(0xFF07131D),
+            surface = Color(0xFF102330),
+            onSurface = Color(0xFFEAF2F6),
+            onSurfaceVariant = Color(0xFF91A6B3)
         )
     ) {
         Scaffold(
+            containerColor = Color(0xFF07131D),
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("智驾情报", fontWeight = FontWeight.Bold)
-                            Text("先看版本，再看实测 · 智驾 × AI",
+                            Text("智驾情报", fontWeight = FontWeight.Black, color = Color.White)
+                            Text("AUTONOMY INTELLIGENCE  /  DAILY BRIEF",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -146,7 +154,7 @@ fun IntelligenceApp() {
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = Color(0xFF0D202B), contentColor = Color(0xFF9DB2BE) {
                     listOf("版本更新", "实测视频", "行业动态", "AI 前沿", "收藏").forEach { item ->
                         NavigationBarItem(
                             selected = section == item,
@@ -165,11 +173,11 @@ fun IntelligenceApp() {
             }
         ) { padding ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
+                modifier = Modifier.fillMaxSize().background(Color(0xFF07131D)).padding(padding).padding(horizontal = 16.dp)
             ) {
                 Spacer(Modifier.height(8.dp))
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F1F4)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12313C)),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -184,7 +192,7 @@ fun IntelligenceApp() {
                             },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF124D63)
+                            color = Color(0xFF8DE9DD)
                         )
                         Text(
                             when (section) {
@@ -195,7 +203,7 @@ fun IntelligenceApp() {
                                 else -> "收藏的版本、视频和行业情报会显示在这里。"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF365965)
+                            color = Color(0xFFB3C5CD)
                         )
                     }
                 }
@@ -265,18 +273,18 @@ fun IntelligenceApp() {
 fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF102330)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
             if (story.kind == "实测视频") {
                 if (story.imageUrl.startsWith("http")) {
                     AsyncImage(model = story.imageUrl, contentDescription = "视频缩略图",
-                        modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Crop)
+                        modifier = Modifier.fillMaxWidth().height(205.dp).background(Color(0xFF183441), RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
                 } else {
                     Box(Modifier.fillMaxWidth().height(130.dp), contentAlignment = Alignment.Center) {
-                        Text("▶  实测视频 · 暂无可用缩略图", color = Color(0xFF31596A), fontWeight = FontWeight.SemiBold)
+                        Text("▶\n实测视频\n等待来源封面", color = Color(0xFF9AB0BC), fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -304,11 +312,11 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
             }
             Spacer(Modifier.height(8.dp))
             Text(story.title, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold, color = Color(0xFF17252D))
+                fontWeight = FontWeight.Bold, color = Color(0xFFF1F6F8))
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(story.source, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary)
+                    color = Color(0xFF65CFC3))
                 Spacer(Modifier.weight(1f))
                 Text(story.published, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -396,7 +404,7 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
 
 private fun parsePublishedAt(value: String): Long {
     if (value.isBlank()) return 0L
-    val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss Z")
+    val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss z", "EEE, d MMM yyyy HH:mm:ss Z")
     for (pattern in patterns) {
         try { return SimpleDateFormat(pattern, Locale.US).parse(value)?.time ?: continue }
         catch (_: Exception) { }
