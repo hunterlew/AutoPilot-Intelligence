@@ -825,7 +825,6 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
             }.getOrDefault(emptyList())
         })
     }
-    )
     val newsTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
     newsSearches.forEach { feed ->
         newsTasks.add(java.util.concurrent.Callable {
