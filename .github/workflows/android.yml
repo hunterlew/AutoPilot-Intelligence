@@ -2,9 +2,13 @@ name: Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'release/2.0.0' ]
     tags: [ 'v*' ]
   workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -35,6 +39,8 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             APP_VERSION="${GITHUB_REF_NAME#v}"
+          elif [[ "$GITHUB_REF" == "refs/heads/release/2.0.0" ]]; then
+            APP_VERSION="2.0.0-dev.${GITHUB_RUN_NUMBER}"
           else
             APP_VERSION="1.9.1.${GITHUB_RUN_NUMBER}"
           fi
