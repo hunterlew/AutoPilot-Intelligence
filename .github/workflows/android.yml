@@ -29,6 +29,8 @@ jobs:
         run: |
           mkdir -p signing
           base64 -d signing/debug.keystore.b64 > signing/debug.keystore
+      - name: Run unit tests and Android lint
+        run: gradle testDebugUnitTest lintDebug --no-daemon
       - name: Build APK
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then

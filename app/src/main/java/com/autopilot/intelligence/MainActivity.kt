@@ -879,7 +879,7 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
     }
 }
 
-private fun parsePublishedAt(value: String): Long {
+internal fun parsePublishedAt(value: String): Long {
     if (value.isBlank()) return 0L
     val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss z", "EEE, d MMM yyyy HH:mm:ss Z")
     for (pattern in patterns) {
@@ -889,7 +889,7 @@ private fun parsePublishedAt(value: String): Long {
     return 0L
 }
 
-private fun extractThumbnail(description: String, link: String): String {
+internal fun extractThumbnail(description: String, link: String): String {
     val htmlImage = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
         .find(description)?.groupValues?.getOrNull(1).orEmpty()
     if (htmlImage.startsWith("https://") || htmlImage.startsWith("http://")) return htmlImage
