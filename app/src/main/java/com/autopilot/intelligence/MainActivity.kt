@@ -7,6 +7,7 @@ import android.util.Xml
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -92,13 +93,27 @@ fun IntelligenceApp() {
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("版本更新") }
+    val prefs = remember { context.getSharedPreferences("zhijia_preferences", android.content.Context.MODE_PRIVATE) }
+    var themeMode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+    var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", true)) }
+    var bilibiliEnabled by remember { mutableStateOf(prefs.getBoolean("bilibili", true)) }
+    var daysWindow by remember { mutableStateOf(prefs.getInt("days", 14)) }
+    var focusTesla by remember { mutableStateOf(prefs.getBoolean("focus_tesla", true)) }
+    var focusChina by remember { mutableStateOf(prefs.getBoolean("focus_china", true)) }
+    var focusAI by remember { mutableStateOf(prefs.getBoolean("focus_ai", true)) }
     val scope = rememberCoroutineScope()
+    val dark = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val bg = if (dark) Color(0xFF101114) else Color(0xFFF5F5F7)
+    val panel = if (dark) Color(0xFF1C1C1E) else Color.White
+    val accent = if (dark) Color(0xFF8DE9DD) else Color(0xFF087F78)
+    val foreground = if (dark) Color(0xFFF5F5F7) else Color(0xFF171719)
+    val muted = if (dark) Color(0xFFAEAEB2) else Color(0xFF6E6E73)
 
     suspend fun refresh() {
         loading = true
         error = null
         try {
-            val fresh = withContext(Dispatchers.IO) { loadStories() }
+            val fresh = withContext(Dispatchers.IO) { loadStories(youtubeEnabled, bilibiliEnabled, daysWindow) }
             stories.clear()
             stories.addAll(fresh.distinctBy { it.link }.sortedByDescending { it.publishedAt }.take(120))
             if (fresh.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
@@ -126,17 +141,16 @@ fun IntelligenceApp() {
     }.sortedByDescending { it.publishedAt }
 
     MaterialTheme(
-        colorScheme = MaterialTheme.colorScheme.copy(
-            primary = Color(0xFF36D6C5),
-            secondary = Color(0xFF64A6A6),
-            background = Color(0xFF07131D),
-            surface = Color(0xFF102330),
-            onSurface = Color(0xFFEAF2F6),
-            onSurfaceVariant = Color(0xFF91A6B3)
+        colorScheme = if (dark) androidx.compose.material3.darkColorScheme(
+            primary = accent, secondary = accent, background = bg, surface = panel,
+            onBackground = foreground, onSurface = foreground, onSurfaceVariant = muted
+        ) else androidx.compose.material3.lightColorScheme(
+            primary = accent, secondary = accent, background = bg, surface = panel,
+            onBackground = foreground, onSurface = foreground, onSurfaceVariant = muted
         )
     ) {
         Scaffold(
-            containerColor = Color(0xFF07131D),
+            containerColor = bg,
             topBar = {
                 TopAppBar(
                     title = {
@@ -148,15 +162,18 @@ fun IntelligenceApp() {
                         }
                     },
                     actions = {
-                        Button(onClick = { scope.launch { refresh() } }, enabled = !loading,
-                            modifier = Modifier.padding(end = 8.dp)) {
-                            Text(if (loading) "更新中" else "刷新")
-                        }
+                        Text(if (section == "设置") "完成" else "设置",
+                            modifier = Modifier.clickable { section = if (section == "设置") "版本更新" else "设置" }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            color = accent, fontWeight = FontWeight.Medium)
+                        if (section != "设置") Text(if (loading) "更新中" else "刷新",
+                            modifier = Modifier.clickable(enabled = !loading) { scope.launch { refresh() } }
+                                .padding(end = 16.dp, start = 8.dp), color = accent)
                     }
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = Color(0xFF0D202B), contentColor = Color(0xFF9DB2BE)) {
+                NavigationBar(containerColor = panel, contentColor = muted) {
                     listOf("版本更新", "实测视频", "行业动态", "AI 前沿", "收藏").forEach { item ->
                         NavigationBarItem(
                             selected = section == item,
@@ -175,8 +192,20 @@ fun IntelligenceApp() {
             }
         ) { padding ->
             Column(
-                modifier = Modifier.fillMaxSize().background(Color(0xFF07131D)).padding(padding).padding(horizontal = 16.dp)
+                modifier = Modifier.fillMaxSize().background(bg).padding(padding).padding(horizontal = 16.dp)
             ) {
+                if (section == "设置") {
+                    SettingsPage(
+                        themeMode, { themeMode = it; prefs.edit().putString("theme", it).apply() },
+                        youtubeEnabled, { youtubeEnabled = it; prefs.edit().putBoolean("youtube", it).apply(); scope.launch { refresh() } },
+                        bilibiliEnabled, { bilibiliEnabled = it; prefs.edit().putBoolean("bilibili", it).apply(); scope.launch { refresh() } },
+                        daysWindow, { daysWindow = it; prefs.edit().putInt("days", it).apply(); scope.launch { refresh() } },
+                        focusTesla, { focusTesla = it; prefs.edit().putBoolean("focus_tesla", it).apply() },
+                        focusChina, { focusChina = it; prefs.edit().putBoolean("focus_china", it).apply() },
+                        focusAI, { focusAI = it; prefs.edit().putBoolean("focus_ai", it).apply() },
+                        accent, panel, foreground, muted
+                    )
+                } else {
                 Spacer(Modifier.height(8.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF12313C)),
@@ -282,6 +311,90 @@ fun IntelligenceApp() {
                         }
                     }
                 }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsPage(
+    theme: String, onTheme: (String) -> Unit,
+    youtube: Boolean, onYoutube: (Boolean) -> Unit,
+    bilibili: Boolean, onBilibili: (Boolean) -> Unit,
+    days: Int, onDays: (Int) -> Unit,
+    tesla: Boolean, onTesla: (Boolean) -> Unit,
+    china: Boolean, onChina: (Boolean) -> Unit,
+    ai: Boolean, onAi: (Boolean) -> Unit,
+    accent: Color, panel: Color, foreground: Color, muted: Color
+) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = foreground)
+            Text("按你的阅读习惯整理智驾情报", color = muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        item { PreferenceGroup("外观", panel, muted) {
+            PreferenceChoices("主题外观", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
+        } }
+        item { PreferenceGroup("关注偏好", panel, muted) {
+            PreferenceToggle("特斯拉 / FSD", "海外智驾与 Tesla 动态", tesla, onTesla, accent, muted)
+            PreferenceToggle("中国智驾品牌", "华为、小鹏、理想、蔚来等", china, onChina, accent, muted)
+            PreferenceToggle("AI 前沿", "模型、算力、具身智能与 Agent", ai, onAi, accent, muted)
+        } }
+        item { PreferenceGroup("视频来源", panel, muted) {
+            PreferenceToggle("YouTube", "海外官方频道与道路实测", youtube, onYoutube, accent, muted)
+            PreferenceToggle("哔哩哔哩", "国内创作者与实测内容", bilibili, onBilibili, accent, muted)
+        } }
+        item { PreferenceGroup("内容范围", panel, muted) {
+            PreferenceChoices("保留最近内容", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
+        } }
+        item {
+            Text("设置保存在本机。平台访问能力取决于当前网络；关闭来源后，刷新时将不再请求该平台。",
+                color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+            Text("智驾情报 · 1.5.0", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 24.dp))
+        }
+    }
+}
+
+@Composable
+private fun PreferenceGroup(title: String, panel: Color, muted: Color, content: @Composable () -> Unit) {
+    Column {
+        Text(title, color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 4.dp, bottom = 7.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 5.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun PreferenceToggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit, accent: Color, muted: Color) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Text(if (checked) "开" else "关", color = if (checked) accent else muted, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun PreferenceChoices(title: String, choices: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit, accent: Color, muted: Color) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            choices.forEach { (label, value) ->
+                val active = selected == value
+                Surface(
+                    modifier = Modifier.weight(1f).clickable { onSelect(value) },
+                    color = if (active) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.background,
+                    shape = RoundedCornerShape(10.dp),
+                    border = if (active) BorderStroke(1.dp, accent) else null
+                ) {
+                    Text(label, color = if (active) accent else muted, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(vertical = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
         }
     }
@@ -323,18 +436,6 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
                 Spacer(Modifier.height(10.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    color = when (story.kind) {
-                        "版本更新" -> Color(0xFFE2F2E8)
-                        "实测视频" -> Color(0xFFFFEEDC)
-                        else -> Color(0xFFE3F1F4)
-                    },
-                    shape = RoundedCornerShape(6.dp)
-                ) {
-                    Text(story.kind, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF245B70))
-                }
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = if (saved) "★ 已收藏" else "☆ 收藏",
@@ -364,7 +465,7 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
     }
 }
 
-private fun loadStories(): List<Story> {
+private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
     val searches = listOf(
         SearchFeed("FSD 15.2 OR FSD 15.1 OR Tesla software update OR Tesla OTA when:3d", "智能驾驶", "版本更新"),
         SearchFeed("华为 ADS 版本 OR 乾崑智驾 OTA OR 小鹏 XNGP 版本 OR 理想 AD Max OTA OR 蔚来 NOP 版本 when:14d", "智能驾驶", "版本更新"),
@@ -372,15 +473,22 @@ private fun loadStories(): List<Story> {
         SearchFeed("自动驾驶 企业 发布 量产 组织变化 技术进展 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("AI model release OR agent OR embodied AI OR robotics when:14d", "AI", "行业动态")
     )
-    val videoStories = listOf(
-        fetchYouTubeVideos("Tesla FSD real world test"),
-        fetchYouTubeVideos("Huawei ADS intelligent driving test"),
-        fetchYouTubeVideos("China NOA autonomous driving road test"),
-        fetchBilibiliVideos("智驾 实测"),
-        fetchBilibiliVideos("华为 ADS 城区 NCA 实测"),
-        fetchBilibiliVideos("特斯拉 FSD 实测")
-    ).flatten()
-    val cutoff = System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000
+    val videoStories = buildList {
+        if (includeYouTube) {
+            addAll(fetchYouTubeVideos("Tesla FSD latest software update real world test"))
+            addAll(fetchYouTubeVideos("Tesla FSD owner drive review"))
+            addAll(fetchYouTubeVideos("Tesla official FSD autonomous driving"))
+            addAll(fetchYouTubeVideos("Waymo robotaxi latest ride autonomous driving test"))
+            addAll(fetchYouTubeVideos("Huawei ADS intelligent driving road test"))
+            addAll(fetchYouTubeVideos("China NOA autonomous driving road test"))
+        }
+        if (includeBilibili) {
+            addAll(fetchBilibiliVideos("智驾 实测"))
+            addAll(fetchBilibiliVideos("华为 ADS 城区 NCA 实测"))
+            addAll(fetchBilibiliVideos("特斯拉 FSD 实测"))
+        }
+    }
+    val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
     return (searches.flatMap { feed -> fetchRss(feed) } + videoStories)
         .distinctBy { it.link }
         .filter { it.publishedAt >= cutoff }
