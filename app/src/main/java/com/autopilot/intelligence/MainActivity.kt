@@ -2,6 +2,11 @@ package com.autopilot.intelligence
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import android.os.Bundle
 import android.util.Xml
 import androidx.activity.ComponentActivity
@@ -117,6 +122,8 @@ fun IntelligenceApp() {
     var latestVersion by remember { mutableStateOf("") }
     var releaseNotes by remember { mutableStateOf("") }
     var downloadUrl by remember { mutableStateOf("") }
+    var downloadSha256 by remember { mutableStateOf("") }
+    var downloadedApkPath by remember { mutableStateOf("") }
     val currentVersion = BuildConfig.VERSION_NAME
     val scope = rememberCoroutineScope()
     val dark = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
@@ -244,14 +251,41 @@ fun IntelligenceApp() {
                         focusChina, { focusChina = it; prefs.edit().putBoolean("focus_china", it).apply() },
                         focusAI, { focusAI = it; prefs.edit().putBoolean("focus_ai", it).apply() },
                         updateChannel, { updateChannel = it; prefs.edit().putString("update_channel", it).apply() },
-                        currentVersion, updateStatus, latestVersion, releaseNotes, downloadUrl,
+                        currentVersion, updateStatus, latestVersion, releaseNotes, downloadUrl, downloadedApkPath,
                         { scope.launch {
                             updateStatus = "正在检查更新…"
+                            downloadedApkPath = ""
                             val info = withContext(Dispatchers.IO) { fetchLatestRelease(currentVersion, updateChannel) }
                             latestVersion = info.version; releaseNotes = info.notes
-                            downloadUrl = info.apkUrl; updateStatus = info.status
+                            downloadUrl = info.apkUrl; downloadSha256 = info.sha256; updateStatus = info.status
                         } },
-                        { if (downloadUrl.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) } },
+                        { if (downloadUrl.isNotBlank()) scope.launch {
+                            updateStatus = "正在下载更新…"
+                            runCatching {
+                                val file = withContext(Dispatchers.IO) {
+                                    downloadAndVerifyApk(downloadUrl, latestVersion, downloadSha256, context.cacheDir, context.packageName, context.packageManager)
+                                }
+                                downloadedApkPath = file.absolutePath
+                                updateStatus = "下载并校验完成。正在准备安装…"
+                                if (android.os.Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()) {
+                                    launchApkInstaller(context, file)
+                                    updateStatus = "已打开系统安装界面，请确认安装。"
+                                } else {
+                                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
+                                    updateStatus = "请允许智驾情报安装应用，返回后点击‘安装更新’。"
+                                }
+                            }.onFailure { updateStatus = "下载或校验失败：${it.message ?: "请重试"}" }
+                        } },
+                        { if (downloadedApkPath.isNotBlank()) {
+                            val file = File(downloadedApkPath)
+                            if (file.exists()) {
+                                if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+                                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
+                                    updateStatus = "请允许安装应用，返回后再次点击‘安装更新’。"
+                                } else runCatching { launchApkInstaller(context, file); updateStatus = "已打开系统安装界面，请确认安装。" }
+                                    .onFailure { updateStatus = "无法启动安装：${it.message ?: "请重试"}" }
+                            } else { downloadedApkPath = ""; updateStatus = "安装包已不存在，请重新下载。" }
+                        } },
                         accent, panel, foreground, muted
                     )
                 } else {
@@ -402,8 +436,8 @@ fun SettingsPage(
     china: Boolean, onChina: (Boolean) -> Unit,
     ai: Boolean, onAi: (Boolean) -> Unit,
     updateChannel: String, onUpdateChannel: (String) -> Unit,
-    currentVersion: String, updateStatus: String, latestVersion: String, releaseNotes: String, downloadUrl: String,
-    onCheckUpdates: () -> Unit, onDownloadUpdate: () -> Unit,
+    currentVersion: String, updateStatus: String, latestVersion: String, releaseNotes: String, downloadUrl: String, downloadedApkPath: String,
+    onCheckUpdates: () -> Unit, onDownloadUpdate: () -> Unit, onInstallUpdate: () -> Unit,
     accent: Color, panel: Color, foreground: Color, muted: Color
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
@@ -457,18 +491,19 @@ fun SettingsPage(
                     Text("最新 $latestVersion", color = accent, style = MaterialTheme.typography.labelMedium)
                 }
             }
-            if (downloadUrl.isNotBlank()) {
+            if (downloadUrl.isNotBlank() || downloadedApkPath.isNotBlank()) {
                 Surface(
                     color = accent,
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onDownloadUpdate)
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = if (downloadedApkPath.isNotBlank()) onInstallUpdate else onDownloadUpdate)
                 ) {
-                    Text("下载 APK", color = if (accent == Color(0xFF8DE9DD)) Color(0xFF10201E) else Color.White,
+                    Text(if (downloadedApkPath.isNotBlank()) "安装更新" else "下载并安装更新",
+                        color = if (accent == Color(0xFF8DE9DD)) Color(0xFF10201E) else Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                Text("下载完成后，请在系统提示中手动确认安装。", color = muted,
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                Text("应用内下载与校验；首次可能需要允许本应用安装应用，最后由 Android 系统确认安装。",
+                    color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
             }
             if (releaseNotes.isNotBlank() && latestVersion.isNotBlank() && latestVersion != currentVersion) {
                 Text(releaseNotes.take(140), color = muted, style = MaterialTheme.typography.bodySmall,
@@ -586,7 +621,7 @@ fun StoryCard(
     }
 }
 
-private data class ReleaseInfo(val version: String, val notes: String, val apkUrl: String, val status: String)
+private data class ReleaseInfo(val version: String, val notes: String, val apkUrl: String, val sha256: String, val status: String)
 
 private fun fetchLatestRelease(currentVersion: String, channel: String): ReleaseInfo {
     return runCatching {
@@ -599,10 +634,10 @@ private fun fetchLatestRelease(currentVersion: String, channel: String): Release
         }
         try {
             if (connection.responseCode == 404) {
-                return ReleaseInfo("", "", "", if (channel == "beta") "暂未发布内测构建" else "暂未发布正式更新")
+                return ReleaseInfo("", "", "", "", if (channel == "beta") "暂未发布内测构建" else "暂未发布正式更新")
             }
             if (connection.responseCode !in 200..299) {
-                return ReleaseInfo("", "", "", "更新服务暂不可用，请稍后重试")
+                return ReleaseInfo("", "", "", "", "更新服务暂不可用，请稍后重试")
             }
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val json = JSONObject(body)
@@ -615,11 +650,13 @@ private fun fetchLatestRelease(currentVersion: String, channel: String): Release
             }
             val assets = json.optJSONArray("assets")
             var apk = ""
+            var digest = ""
             if (assets != null) for (i in 0 until assets.length()) {
                 val item = assets.optJSONObject(i) ?: continue
                 val name = item.optString("name")
                 if (name.endsWith(".apk", true)) {
                     apk = item.optString("browser_download_url")
+                    digest = item.optString("digest").removePrefix("sha256:")
                     break
                 }
             }
@@ -630,9 +667,68 @@ private fun fetchLatestRelease(currentVersion: String, channel: String): Release
                 apk.isBlank() -> "发现新版本，但发布页暂未提供 APK 安装包"
                 else -> if (channel == "beta") "发现内测更新，可下载体验" else "发现正式更新，可下载安装"
             }
-            ReleaseInfo(tag, notes, if (newer) apk else "", status)
+            ReleaseInfo(tag, notes, if (newer) apk else "", if (newer) digest else "", status)
         } finally { connection.disconnect() }
-    }.getOrElse { ReleaseInfo("", "", "", "检查失败，请稍后重试或检查网络") }
+    }.getOrElse { ReleaseInfo("", "", "", "", "检查失败，请稍后重试或检查网络") }
+}
+
+
+private fun downloadAndVerifyApk(
+    url: String, expectedVersion: String, expectedSha256: String, cacheDir: File,
+    expectedPackage: String, packageManager: android.content.pm.PackageManager
+): File {
+    require(url.startsWith("https://")) { "下载地址不安全" }
+    val directory = File(cacheDir, "updates").apply { mkdirs() }
+    val target = File(directory, "zhijia-update.apk")
+    val temp = File(directory, "zhijia-update.apk.part")
+    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 20000
+        readTimeout = 30000
+        instanceFollowRedirects = true
+        setRequestProperty("User-Agent", "ZhiJiaIntelligence-Android")
+        setRequestProperty("Accept", "application/octet-stream")
+    }
+    try {
+        val code = connection.responseCode
+        require(code in 200..299) { "下载服务器返回 HTTP $code" }
+        connection.inputStream.use { input -> FileOutputStream(temp).use { output -> input.copyTo(output) } }
+        require(temp.length() > 100_000L) { "安装包文件不完整" }
+        if (expectedSha256.isNotBlank()) {
+            val md = MessageDigest.getInstance("SHA-256")
+            temp.inputStream().use { input ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) { val count = input.read(buffer); if (count < 0) break; md.update(buffer, 0, count) }
+            }
+            val actual = md.digest().joinToString("") { "%02x".format(it) }
+            require(actual.equals(expectedSha256, true)) { "安装包完整性校验未通过" }
+        }
+        @Suppress("DEPRECATION")
+        val archive = packageManager.getPackageArchiveInfo(temp.absolutePath, 0)
+            ?: throw IllegalStateException("无法识别 APK 文件")
+        require(archive.packageName == expectedPackage) { "安装包应用标识不匹配" }
+        require(archive.versionName == expectedVersion) { "安装包版本与更新信息不一致" }
+        if (target.exists()) target.delete()
+        require(temp.renameTo(target)) { "无法保存安装包" }
+        return target
+    } finally {
+        connection.disconnect()
+        if (temp.exists()) temp.delete()
+    }
+}
+
+private fun launchApkInstaller(context: android.content.Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(intent)
+}
+
+private fun inferCategory(title: String, fallback: String): String = when {
+    isRelevantDriving(title) -> "智能驾驶"
+    isRelevantAi(title) -> "AI"
+    else -> fallback
 }
 
 private fun compareVersions(a: String, b: String): Int {
