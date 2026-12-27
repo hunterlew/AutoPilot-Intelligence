@@ -84,7 +84,8 @@ data class Story(
     val category: String,
     val kind: String,
     val imageUrl: String = "",
-    val publishedAt: Long = 0L
+    val publishedAt: Long = 0L,
+    val relatedCount: Int = 1
 )
 
 class MainActivity : ComponentActivity() {
@@ -175,6 +176,7 @@ fun IntelligenceApp() {
         matchesFocus && matchesSection && (query.isBlank() ||
             story.title.contains(query, true) || story.source.contains(query, true))
     }.sortedByDescending { it.publishedAt }
+    val editorialVisible = if (section == "行业动态") clusterRelatedEvents(visible) else visible
 
     MaterialTheme(
         colorScheme = if (dark) androidx.compose.material3.darkColorScheme(
@@ -359,34 +361,45 @@ fun IntelligenceApp() {
                         onRefresh = { if (!loading) scope.launch { refresh() } },
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        when {
-                            loading && stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = accent)
-                            }
-                            error != null && visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(error ?: "", color = muted)
-                                    Button(onClick = { if (!loading) scope.launch { refresh() } }) { Text("重新加载") }
-                                    Text("也可以下拉页面重试", color = muted, style = MaterialTheme.typography.bodySmall)
+                        // Keep a scrollable LazyColumn mounted even for empty/error states.
+                        // A plain Box cannot dispatch nested-scroll gestures to PullToRefreshBox.
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            when {
+                                loading && stories.isEmpty() -> item {
+                                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(color = accent)
+                                    }
                                 }
-                            }
-                            visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(if (section == "收藏") "还没有收藏内容" else "暂无匹配内容", color = muted)
-                                    Text("下拉即可重新加载", color = muted, style = MaterialTheme.typography.bodySmall)
+                                error != null && editorialVisible.isEmpty() -> item {
+                                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Text(error ?: "加载失败", color = muted)
+                                            Button(onClick = { if (!loading) scope.launch { refresh() } }) { Text("重新加载") }
+                                            Text("也可以下拉页面重试", color = muted, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
                                 }
-                            }
-                            else -> LazyColumn(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                items(visible, key = { it.link }) { story ->
-                                    StoryCard(story, bookmarks.contains(story.link),
-                                        { toggleBookmark(bookmarks, story, prefs) },
-                                        { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
-                                        { shareStory(context, story) })
+                                editorialVisible.isEmpty() -> item {
+                                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Text(if (section == "收藏") "还没有收藏内容" else if (section == "实测视频") "暂时没有加载到实测视频" else "暂无匹配内容", color = muted)
+                                            if (section != "收藏") Button(onClick = { if (!loading) scope.launch { refresh() } }) { Text("重新加载") }
+                                            Text("下拉页面也可以重试", color = muted, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
                                 }
-                                item { Spacer(Modifier.height(12.dp)) }
+                                else -> {
+                                    items(editorialVisible, key = { it.link }) { story ->
+                                        StoryCard(story, bookmarks.contains(story.link),
+                                            { toggleBookmark(bookmarks, story, prefs) },
+                                            { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
+                                            { shareStory(context, story) })
+                                    }
+                                    item { Spacer(Modifier.height(12.dp)) }
+                                }
                             }
                         }
                     }
@@ -598,7 +611,7 @@ fun StoryCard(
             }
             Column(Modifier.padding(if (featured) 18.dp else 15.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(story.source, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
+                    Text(if (story.relatedCount > 1) "${story.source} · 聚合 ${story.relatedCount} 条报道" else story.source, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
                         maxLines = 1, modifier = Modifier.weight(1f))
                     Text(formatStoryTime(story), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
@@ -750,7 +763,7 @@ private fun serializeStories(stories: List<Story>): String {
         array.put(JSONObject().apply {
             put("title", story.title); put("link", story.link); put("source", story.source)
             put("published", story.published); put("category", story.category); put("kind", story.kind)
-            put("imageUrl", story.imageUrl); put("publishedAt", story.publishedAt)
+            put("imageUrl", story.imageUrl); put("publishedAt", story.publishedAt); put("relatedCount", story.relatedCount)
         })
     }
     return array.toString()
@@ -763,7 +776,7 @@ private fun readStories(prefs: android.content.SharedPreferences, key: String): 
         val link = item.optString("link")
         if (!link.startsWith("http")) return@mapNotNull null
         Story(item.optString("title"), link, item.optString("source"), item.optString("published"),
-            item.optString("category"), item.optString("kind"), item.optString("imageUrl"), item.optLong("publishedAt"))
+            item.optString("category"), item.optString("kind"), item.optString("imageUrl"), item.optLong("publishedAt"), item.optInt("relatedCount", 1))
     }
 }.getOrDefault(emptyList())
 
@@ -1174,6 +1187,49 @@ private fun fetchRssUrl(address: String, sourceName: String, category: String, k
     } finally { connection.disconnect() }
 }
 
+internal fun eventClusterKey(story: Story): String? {
+    if (story.category == "AI" || story.kind == "实测视频") return null
+    val title = story.title.lowercase(Locale.ROOT)
+    val vendor = when {
+        listOf("比亚迪", "天神之眼").any { title.contains(it) } -> "比亚迪"
+        listOf("华为", "乾崑", "ads").any { title.contains(it) } -> "华为"
+        listOf("小鹏", "xngp").any { title.contains(it) } -> "小鹏"
+        listOf("理想", "ad max").any { title.contains(it) } -> "理想"
+        listOf("蔚来", "nop+").any { title.contains(it) } -> "蔚来"
+        listOf("小米", "had").any { title.contains(it) } -> "小米"
+        listOf("吉利", "极氪", "nzp").any { title.contains(it) } -> "吉利/极氪"
+        else -> return null
+    }
+    val isOta = listOf("ota", "推送", "版本更新", "升级", "新版本").any { title.contains(it) }
+    if (!isOta) return null
+    val isUrbanPilot = listOf("城区", "城市").any { title.contains(it) } &&
+        listOf("领航", "noa", "导航辅助").any { title.contains(it) }
+    val isHighwayPilot = title.contains("高速") &&
+        listOf("领航", "noa", "导航辅助").any { title.contains(it) }
+    val system = when {
+        isUrbanPilot -> "城区领航OTA"
+        isHighwayPilot -> "高速领航OTA"
+        else -> Regex("[a-z0-9+.-]{2,}").find(title)?.value ?: "智驾OTA"
+    }
+    return "$vendor|$system"
+}
+
+internal fun clusterRelatedEvents(stories: List<Story>): List<Story> {
+    val groups = stories.groupBy { eventClusterKey(it) ?: "link|" + it.link }
+    return groups.values.map { group ->
+        val ordered = group.sortedWith(
+            compareByDescending<Story> { it.publishedAt }
+                .thenByDescending { storyPriority(it) }
+        )
+        val main = ordered.first()
+        val distinctSources = ordered.map { it.source.substringBefore(" · ") }.distinct().take(3)
+        main.copy(
+            source = if (group.size > 1) distinctSources.joinToString(" / ") else main.source,
+            relatedCount = group.size
+        )
+    }.sortedByDescending { it.publishedAt }
+}
+
 internal fun isRelevantDriving(title: String): Boolean {
     val coreTerms = listOf(
         "智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "智能网联", "城市NOA",
@@ -1246,7 +1302,7 @@ internal fun isRelevantAi(title: String): Boolean {
     val t = title.lowercase(Locale.ROOT)
     val modelOrTool = listOf(
         "chatgpt", "openai", "gpt", "gemini", "deepmind", "claude", "anthropic",
-        "muse", "meta ai", "deepseek", "qwen", "通义", "千问", "kimi", "智谱",
+        "muse", "meta ai", "deepseek", "qwen", "通义", "千问", "kimi", "智谱", "具身智能", "人形机器人", "世界模型", "机器人",
         "glm", "minimax", "豆包", "文心", "讯飞星火", "sora", "veo",
         "ai studio", "codex", "claude code", "cursor", "antigravity",
         "大模型", "语言模型", "多模态模型", "推理模型", "开源模型", "世界模型", "vla"
@@ -1257,7 +1313,7 @@ internal fun isRelevantAi(title: String): Boolean {
         "workflow", "hands-on", "use case", "how to", "review", "test",
         "评测", "实测", "对比", "体验", "教程", "工作流", "实战", "案例",
         "怎么用", "使用", "效率", "coding", "agent", "智能体", "工具调用",
-        "mcp", "代码", "编程", "图像", "视频", "语音", "推理", "开源", "论文"
+        "mcp", "代码", "编程", "图像", "视频", "语音", "推理", "开源", "论文", "新进展", "突破", "研究"
     )
     val vagueOnly = listOf("融资", "估值", "战略布局", "行业展望", "市场预测", "生态大会")
     val hasModel = modelOrTool.any { t.contains(it) }
