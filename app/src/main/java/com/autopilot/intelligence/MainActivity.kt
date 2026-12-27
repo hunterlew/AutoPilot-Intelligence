@@ -774,7 +774,8 @@ private fun formatStoryTime(story: Story): String {
 }
 
 private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
-    // 资讯页：以版本、量产、合作、组织和技术进展为主，不从视频平台取数。
+    // News and video use independent task pools and deadlines: a slow video provider
+    // must never consume the time budget reserved for industry news (or vice versa).
     val newsSearches = listOf(
         SearchFeed("华为 ADS 乾崑智驾 OTA 新版本 功能更新 推送", "智能驾驶", "版本更新"),
         SearchFeed("小鹏 XNGP XOS 天玑 AIOS 智驾 OTA 新版本 更新", "智能驾驶", "版本更新"),
@@ -783,19 +784,19 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         SearchFeed("比亚迪 天神之眼 智驾 OTA 版本 更新", "智能驾驶", "版本更新"),
         SearchFeed("小米 HAD 智驾系统 OTA 新版本 更新", "智能驾驶", "版本更新"),
         SearchFeed("吉利 千里浩瀚 极氪 NZP 智驾 OTA 更新", "智能驾驶", "版本更新"),
-        SearchFeed("特斯拉 FSD software update release notes OTA", "智能驾驶", "版本更新"),
-        SearchFeed("卓驭 智驾 新项目 定点 客户 合作 量产 SOP 交付", "智能驾驶", "定点量产"),
-        SearchFeed("Momenta 智驾 新项目 定点 客户 合作 量产 SOP 交付", "智能驾驶", "定点量产"),
-        SearchFeed("元戎启行 智驾 新项目 定点 客户 合作 量产 SOP 交付", "智能驾驶", "定点量产"),
-        SearchFeed("地平线 征程 智驾 芯片 定点 量产 上车 合作", "智能驾驶", "定点量产"),
-        SearchFeed("轻舟智航 智驾 新项目 定点 客户 合作 量产 交付", "智能驾驶", "定点量产"),
-        SearchFeed("华为车BU 小鹏 理想 蔚来 比亚迪 小米 吉利 智驾团队 裁员 组织调整 人员变化", "智能驾驶", "组织变化"),
-        SearchFeed("卓驭 Momenta 元戎启行 地平线 轻舟智航 智驾团队 组织调整 裁员 人员变化", "智能驾驶", "组织变化"),
-        SearchFeed("智能驾驶供应商 新定点 项目定点 客户合作 SOP 量产交付", "智能驾驶", "定点量产"),
-        SearchFeed("端到端 VLA 世界模型 城市NOA 算法模型 数据闭环 技术路线 芯片算力", "智能驾驶", "技术进展"),
-        SearchFeed("Robotaxi Waymo 百度萝卜快跑 小马智行 文远知行 自动驾驶 运营 进展", "智能驾驶", "技术进展"),
-        SearchFeed("智能驾驶 自动驾驶 辅助驾驶 监管 政策 标准 法规", "智能驾驶", "行业动态"),
-        // AI 前沿独立于汽车行业，保留模型与具身智能资讯。
+        SearchFeed("长城 毫末智行 智驾 OTA 辅助驾驶 系统更新", "智能驾驶", "版本更新"),
+        SearchFeed("零跑 理想 智驾 OTA 城市 NOA 新版本", "智能驾驶", "版本更新"),
+        SearchFeed("特斯拉 FSD software update release notes", "智能驾驶", "版本更新"),
+        SearchFeed("Momenta 智驾 新定点 量产 客户合作 项目", "智能驾驶", "定点量产"),
+        SearchFeed("元戎启行 智驾 新定点 量产 交付 客户合作", "智能驾驶", "定点量产"),
+        SearchFeed("卓驭科技 智驾 项目定点 量产 交付 合作", "智能驾驶", "定点量产"),
+        SearchFeed("地平线 智驾 芯片 算法 项目定点 量产", "智能驾驶", "定点量产"),
+        SearchFeed("轻舟智航 智驾 项目定点 量产 客户合作", "智能驾驶", "定点量产"),
+        SearchFeed("华为车BU 小鹏 理想 蔚来 比亚迪 小米汽车 智驾团队 裁员 人员调整", "智能驾驶", "组织变化"),
+        SearchFeed("智能驾驶供应商 裁员 组织调整 团队重组 人员变动", "智能驾驶", "组织变化"),
+        SearchFeed("智能驾驶供应商 新定点 项目定点 量产交付 客户合作", "智能驾驶", "定点量产"),
+        SearchFeed("端到端 VLA 世界模型 城市NOA 算法模型 技术突破", "智能驾驶", "技术进展"),
+        SearchFeed("Robotaxi Waymo Apollo Go 萝卜快跑 自动驾驶 商业化", "智能驾驶", "技术进展"),
         SearchFeed("OpenAI ChatGPT GPT new model release update", "AI", "模型发布"),
         SearchFeed("Google Gemini DeepMind new model release update", "AI", "模型发布"),
         SearchFeed("Anthropic Claude model release update", "AI", "模型发布"),
@@ -814,16 +815,15 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
             }.getOrDefault(emptyList())
         })
     }
-
-    // 多个独立行业媒体 RSS 作为补充来源；只进入资讯候选池。
+    // Independent editorial/RSS sources add reporting beyond keyword search.
     listOf(
-        "https://36kr.com/feed" to "36氪",
-        "https://36kr.com/feed-newsflash" to "36氪快讯",
-        "https://www.ithome.com/rss/" to "IT之家",
-        "https://www.tmtpost.com/rss" to "钛媒体",
-        "https://www.huxiu.com/rss/0.xml" to "虎嗅",
-        "https://www.ifanr.com/feed" to "爱范儿"
-    ).forEach { (address, sourceName) ->
+        Triple("https://36kr.com/feed", "36氪", "all"),
+        Triple("https://36kr.com/feed-newsflash", "36氪快讯", "all"),
+        Triple("https://www.ithome.com/rss/", "IT之家", "all"),
+        Triple("https://www.tmtpost.com/rss", "钛媒体", "all"),
+        Triple("https://www.huxiu.com/rss/0.xml", "虎嗅", "all"),
+        Triple("https://www.ifanr.com/feed", "爱范儿", "all")
+    ).forEach { (address, sourceName, _) ->
         newsTasks.add(java.util.concurrent.Callable {
             runCatching {
                 fetchRssUrl(address, sourceName, "智能驾驶", "行业动态")
@@ -836,91 +836,89 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         })
     }
 
-    // 视频页：每家 OEM / 供应商 / Robotaxi 单独检索，搜索意图限定为实测、挑战、横评或技术演示。
-    val videoSearches = listOf(
-        "华为 ADS 乾崑 城区道路 智驾实测 挑战",
-        "小鹏 XNGP 城市 NOA 道路实测 挑战",
-        "理想 AD Max 城区 NOA 智驾实测",
-        "蔚来 NOP+ 城市领航 智驾实测",
-        "比亚迪 天神之眼 城市道路 智驾实测",
-        "小米 HAD 城区领航 智驾实测",
-        "吉利 千里浩瀚 极氪 NZP 智驾道路实测",
-        "特斯拉 FSD 城市道路 实测 横评",
-        "卓驭 成行平台 城区智驾 道路实测",
-        "Momenta 城市 NOA 智驾 道路实测",
-        "元戎启行 城区智驾 道路实测",
-        "地平线 HSD 城市智驾 实测",
-        "轻舟智航 城市 NOA 道路实测",
-        "Waymo Robotaxi 自动驾驶 道路测试",
-        "百度 萝卜快跑 Robotaxi 自动驾驶 实测",
-        "智驾 横评 多车 对比 挑战赛 复杂路况"
-    )
     val videoTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
-    if (includeYouTube) {
-        videoSearches.forEach { query ->
-            videoTasks.add(java.util.concurrent.Callable {
-                runCatching { fetchYouTubeVideos(query).filter { isRelevantDrivingVideo(it.title) } }
-                    .getOrDefault(emptyList())
-            })
-        }
+    val videoQueries = listOf(
+        "华为 ADS 乾崑 城区道路 智驾实测",
+        "小鹏 XNGP 城市 NOA 道路实测",
+        "理想 AD Max 城市 NOA 智驾实测",
+        "蔚来 NOP+ 城区领航 辅助驾驶实测",
+        "比亚迪 天神之眼 城市领航 智驾实测",
+        "小米 HAD 城市 NOA 智驾实测",
+        "吉利 千里浩瀚 极氪 NZP 智驾实测",
+        "长城 智驾 城市道路 实测",
+        "卓驭 成行平台 城市道路 智驾实测",
+        "Momenta 城市 NOA 智驾实测",
+        "元戎启行 城市 NOA 道路实测",
+        "地平线 城市 NOA 智驾实测",
+        "轻舟智航 城市 NOA 道路实测",
+        "Waymo Robotaxi 无人驾驶 道路测试",
+        "百度 萝卜快跑 自动驾驶 实测",
+        "特斯拉 FSD 城市道路 实测",
+        "智能驾驶 多车横评 城市 NOA 对比",
+        "智驾 挑战赛 复杂路口 无保护左转 实测",
+        "高速 NOA 城市 NOA 泊车 智驾实测"
+    )
+    if (includeYouTube) videoQueries.forEach { query ->
+        videoTasks.add(java.util.concurrent.Callable {
+            runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) } }.getOrDefault(emptyList())
+        })
     }
-    if (includeBilibili) {
-        videoSearches.forEach { query ->
-            videoTasks.add(java.util.concurrent.Callable {
-                runCatching { fetchBilibiliVideos(query).filter { isRelevantDrivingVideo(it.title) } }
-                    .getOrDefault(emptyList())
-            })
-        }
+    if (includeBilibili) videoQueries.forEach { query ->
+        videoTasks.add(java.util.concurrent.Callable {
+            runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) } }.getOrDefault(emptyList())
+        })
     }
 
-    // 两套采集池并行运行、各自拥有线程和时间预算，慢视频源不会挤占资讯源的机会。
-    val coordinator = java.util.concurrent.Executors.newFixedThreadPool(2)
-    val newsFuture = coordinator.submit(java.util.concurrent.Callable {
-        collectFeedTasks(newsTasks, timeoutSeconds = 10, threadCount = 12)
-    })
-    val videoFuture = coordinator.submit(java.util.concurrent.Callable {
-        collectFeedTasks(videoTasks, timeoutSeconds = 10, threadCount = 16)
-    })
-    val fetched = mutableListOf<Story>()
-    try {
-        runCatching { fetched.addAll(newsFuture.get(11, java.util.concurrent.TimeUnit.SECONDS)) }
-        runCatching { fetched.addAll(videoFuture.get(11, java.util.concurrent.TimeUnit.SECONDS)) }
-    } finally {
-        coordinator.shutdownNow()
-    }
-
+    val news = collectFeedTasks(newsTasks, 12)
+    val videos = collectFeedTasks(videoTasks, 14)
+        .map { it.copy(category = "智能驾驶", kind = "实测视频") }
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
-    val inWindow = fetched.distinctBy { it.link }
-        .filter { isStoryWithinWindow(it.publishedAt, cutoff) }
-    val news = inWindow.filter { it.kind != "实测视频" }
-    val videos = balanceVideoCoverage(inWindow.filter { it.kind == "实测视频" })
-    return (news + videos).distinctBy { it.link }
+    // Keep editorial stories and original demonstration videos in their own tabs.
+    val distinctNews = news.distinctBy { it.link }
+        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
+    val distinctVideos = videos.distinctBy { it.link }
+        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) }
+    return (distinctNews + distinctVideos)
+        .sortedWith(compareByDescending<Story> { storyPriority(it) }.thenByDescending { it.publishedAt })
 }
 
-private fun collectFeedTasks(
-    tasks: List<java.util.concurrent.Callable<List<Story>>>,
-    timeoutSeconds: Long,
-    threadCount: Int
-): List<Story> {
+private fun collectFeedTasks(tasks: List<java.util.concurrent.Callable<List<Story>>>, seconds: Long): List<Story> {
     if (tasks.isEmpty()) return emptyList()
-    val executor = java.util.concurrent.Executors.newFixedThreadPool(threadCount.coerceAtLeast(1))
+    val executor = java.util.concurrent.Executors.newFixedThreadPool(12)
     val completion = java.util.concurrent.ExecutorCompletionService<List<Story>>(executor)
     val fetched = mutableListOf<Story>()
     try {
         tasks.forEach { completion.submit(it) }
-        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(timeoutSeconds)
-        var completed = 0
-        while (completed < tasks.size) {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(seconds)
+        var remainingTasks = tasks.size
+        while (remainingTasks > 0) {
             val remaining = deadline - System.nanoTime()
             if (remaining <= 0L) break
             val future = completion.poll(remaining, java.util.concurrent.TimeUnit.NANOSECONDS) ?: break
-            completed++
+            remainingTasks--
             runCatching { fetched.addAll(future.get()) }
         }
     } finally {
         executor.shutdownNow()
     }
     return fetched
+}
+
+private fun isDirectVideoLink(link: String): Boolean =
+    link.contains("youtube.com/watch") || link.contains("youtu.be/") ||
+        link.contains("youtube.com/shorts/") || link.contains("bilibili.com/video/")
+
+internal fun isRelevantVideo(title: String): Boolean {
+    val t = title.lowercase(Locale.ROOT)
+    val capability = listOf(
+        "智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "城市noa", "城区noa",
+        "高速noa", "领航辅助", "道路实测", "实测", "横评", "对比测试",
+        "挑战赛", "挑战", "无保护左转", "复杂路口", "泊车", "robotaxi",
+        "fsd", "xngp", "乾崑", "ads", "nop+", "had", "nzp",
+        "天神之眼", "momenta", "卓驭", "元戎启行", "地平线", "轻舟智航", "waymo", "萝卜快跑"
+    )
+    val unrelated = listOf("新车发布", "上市售价", "到店体验", "静态体验", "外观内饰", "汽车广告")
+    return capability.any { t.contains(it) } && unrelated.none { t.contains(it) }
 }
 
 private fun fetchYouTubeVideos(query: String): List<Story> {

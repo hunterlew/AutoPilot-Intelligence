@@ -107,4 +107,13 @@ class FeedParsingTest {
         assertTrue(!isRelevantAi("某品牌汽车公布新车售价"))
     }
 
+    @Test
+    fun videoRelevancePrioritizesDrivingDemonstrationsAcrossBrands() {
+        assertTrue(isRelevantVideo("华为 ADS 城区智驾道路实测"))
+        assertTrue(isRelevantVideo("Momenta 城市 NOA 挑战赛"))
+        assertTrue(isRelevantVideo("Waymo Robotaxi 道路测试"))
+        assertTrue(!isRelevantVideo("某品牌新车上市售价公布"))
+        assertTrue(!isRelevantVideo("普通 SUV 外观内饰静态体验"))
+    }
+
 }
