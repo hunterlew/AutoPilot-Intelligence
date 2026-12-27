@@ -679,26 +679,40 @@ private fun formatStoryTime(story: Story): String {
 
 private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
     val searches = listOf(
-        // 国内智驾关键词优先，海外资讯作为补充。
-        SearchFeed("华为 ADS 乾崑智驾 OTA 版本更新", "智能驾驶", "版本更新"),
-        SearchFeed("小鹏 XNGP XOS 智驾版本 OTA 推送", "智能驾驶", "版本更新"),
-        SearchFeed("理想 AD Max NOA 智能驾驶 OTA", "智能驾驶", "版本更新"),
-        SearchFeed("蔚来 NOP+ 智驾系统 OTA 更新", "智能驾驶", "版本更新"),
-        SearchFeed("卓驭 Momenta 元戎启行 智驾 量产 技术进展", "智能驾驶", "行业动态"),
-        SearchFeed("中国 智能驾驶 城市 NOA 端到端 VLA 实测", "智能驾驶", "行业动态"),
-        SearchFeed("智能网联汽车 自动驾驶 政策 量产 新技术", "智能驾驶", "行业动态"),
-        SearchFeed("Tesla FSD Waymo autonomous driving software update", "智能驾驶", "行业动态"),
-        SearchFeed("OpenAI ChatGPT 新模型 发布", "AI", "行业动态"),
-        SearchFeed("DeepSeek Qwen 通义 千问 大模型 发布", "AI", "行业动态"),
-        SearchFeed("智谱 MiniMax Kimi 大模型 AI Agent", "AI", "行业动态"),
-        SearchFeed("Google DeepMind Gemini Anthropic Claude model release", "AI", "行业动态")
+        // 智驾：聚焦软件版本、供应商/OEM自研团队、项目量产和组织变化。
+        SearchFeed("华为 ADS 乾崑智驾 OTA 新版本 功能更新 推送", "智能驾驶", "版本更新"),
+        SearchFeed("小鹏 XNGP XOS 天玑 AIOS 智驾 OTA 新版本 更新", "智能驾驶", "版本更新"),
+        SearchFeed("理想 AD Max 端到端 智驾 OTA 新功能 推送", "智能驾驶", "版本更新"),
+        SearchFeed("蔚来 NOP+ Banyan 智驾 OTA 新版本 功能更新", "智能驾驶", "版本更新"),
+        SearchFeed("比亚迪 天神之眼 智驾 OTA 版本 更新", "智能驾驶", "版本更新"),
+        SearchFeed("小米 HAD 智驾系统 OTA 新版本 更新", "智能驾驶", "版本更新"),
+        SearchFeed("吉利 千里浩瀚 极氪 NZP 智驾 OTA 更新", "智能驾驶", "版本更新"),
+        SearchFeed("特斯拉 FSD V13 V14 software update release notes", "智能驾驶", "版本更新"),
+        SearchFeed("Momenta 元戎启行 卓驭 地平线 轻舟智航 纵目 裁员 组织调整 重组", "智能驾驶", "组织变化"),
+        SearchFeed("华为车BU 小鹏 理想 蔚来 比亚迪 小米汽车 智驾团队 裁员 人员调整", "智能驾驶", "组织变化"),
+        SearchFeed("智能驾驶供应商 新定点 项目定点 量产交付 客户合作", "智能驾驶", "定点量产"),
+        SearchFeed("端到端 VLA 世界模型 城市NOA 算法模型 技术突破 实测", "智能驾驶", "技术进展"),
+        SearchFeed("Tesla FSD Waymo Apollo Go Robotaxi autonomous driving software deployment", "智能驾驶", "技术进展"),
+        // AI模型页独立扩展：不要求与汽车或智驾相关。
+        SearchFeed("OpenAI ChatGPT GPT new model release update", "AI", "模型发布"),
+        SearchFeed("Google Gemini DeepMind new model release update", "AI", "模型发布"),
+        SearchFeed("Anthropic Claude model release update", "AI", "模型发布"),
+        SearchFeed("DeepSeek Qwen 通义 千问 大模型 新版本 发布", "AI", "模型发布"),
+        SearchFeed("智谱 GLM MiniMax Kimi 大模型 新版本 发布", "AI", "模型发布"),
+        SearchFeed("具身智能 机器人 VLA 世界模型 最新进展", "AI", "具身智能"),
+        SearchFeed("AI Agent 多模态模型 推理模型 重要发布", "AI", "AI进展")
     )
-    // 国内资讯检索优先，并以国内科技媒体 RSS 补充。
     val tasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
     searches.forEach { feed ->
-        tasks.add(java.util.concurrent.Callable { runCatching { fetchRss(feed, daysWindow) }.getOrDefault(emptyList()) })
+        tasks.add(java.util.concurrent.Callable {
+            runCatching {
+                fetchRss(feed, daysWindow)
+                    .filter { if (feed.category == "AI") isRelevantAi(it.title) else isRelevantDriving(it.title) }
+                    .map { it.copy(category = feed.category, kind = inferStoryKind(it.title, it.kind)) }
+            }.getOrDefault(emptyList())
+        })
     }
-    // 国内一手媒体与汽车垂直媒体 RSS。单源失败不影响其他来源。
+    // 综合科技媒体仅作为候选池，必须经过智驾/AI两套独立规则筛选。
     listOf(
         Triple("https://36kr.com/feed", "36氪", "all"),
         Triple("https://36kr.com/feed-newsflash", "36氪快讯", "all"),
@@ -710,7 +724,11 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         tasks.add(java.util.concurrent.Callable {
             runCatching {
                 fetchRssUrl(address, sourceName, "智能驾驶", "行业动态")
-                    .filter { isRelevantChinaTech(it.title) }
+                    .filter { isRelevantDriving(it.title) || isRelevantAi(it.title) }
+                    .map { story ->
+                        val category = if (isRelevantDriving(story.title)) "智能驾驶" else "AI"
+                        story.copy(category = category, kind = inferStoryKind(story.title, story.kind))
+                    }
             }.getOrDefault(emptyList())
         })
     }
@@ -718,13 +736,17 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         listOf("华为 ADS 城区智驾实测", "小鹏 XNGP 城市 NOA 实测",
             "理想 AD Max 城区 NOA 实测", "卓驭 智驾 实测",
             "特斯拉 FSD 中国 实测").forEach { query ->
-            tasks.add(java.util.concurrent.Callable { runCatching { fetchYouTubeVideos(query) }.getOrDefault(emptyList()) })
+            tasks.add(java.util.concurrent.Callable {
+                runCatching { fetchYouTubeVideos(query).filter { isRelevantDriving(it.title) } }.getOrDefault(emptyList())
+            })
         }
     }
     if (includeBilibili) {
         listOf("华为 ADS 城区实测", "小鹏 XNGP 实测", "理想 AD Max 实测",
             "卓驭 智驾实测", "特斯拉 FSD 实测").forEach { query ->
-            tasks.add(java.util.concurrent.Callable { runCatching { fetchBilibiliVideos(query) }.getOrDefault(emptyList()) })
+            tasks.add(java.util.concurrent.Callable {
+                runCatching { fetchBilibiliVideos(query).filter { isRelevantDriving(it.title) } }.getOrDefault(emptyList())
+            })
         }
     }
     val executor = java.util.concurrent.Executors.newFixedThreadPool(16)
@@ -745,8 +767,9 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
     return fetched.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) }
-        .sortedByDescending { it.publishedAt }
+        .sortedWith(compareByDescending<Story> { storyPriority(it) }.thenByDescending { it.publishedAt })
 }
+
 private fun fetchYouTubeVideos(query: String): List<Story> {
     // YouTube's legacy feeds/videos.xml endpoint does not support search_query.
     // Use RSSHub's YouTube search route and parse both RSS and Atom responses.
@@ -970,23 +993,51 @@ private fun fetchRssUrl(address: String, sourceName: String, category: String, k
     } finally { connection.disconnect() }
 }
 
-internal fun isRelevantChinaTech(title: String): Boolean {
+internal fun isRelevantDriving(title: String): Boolean {
+    val coreTerms = listOf(
+        "智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "智能网联", "城市NOA",
+        "城区NOA", "高速NOA", "Robotaxi", "ADAS", "端到端", "VLA",
+        "FSD", "XNGP", "乾崑", "ADS", "NOP+", "HAD", "NZP",
+        "天神之眼", "Momenta", "卓驭", "元戎启行", "地平线", "轻舟智航"
+    )
+    if (coreTerms.any { title.contains(it, ignoreCase = true) }) return true
+    val vendor = listOf("华为", "小鹏", "理想", "蔚来", "比亚迪", "小米", "特斯拉", "Waymo", "Momenta", "卓驭", "地平线")
+    val event = listOf("裁员", "组织调整", "重组", "团队", "定点", "量产", "交付", "算法", "模型", "软件", "版本", "OTA", "实测", "合作", "项目")
+    return vendor.any { title.contains(it, true) } && event.any { title.contains(it, true) }
+}
+
+internal fun isRelevantAi(title: String): Boolean {
     val terms = listOf(
-        "智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "智能汽车", "智能网联",
-        "NOA", "Robotaxi", "ADAS", "车载芯片", "汽车智能化", "端到端", "VLA",
-        "大模型", "人工智能", "机器人", "车企", "DeepSeek", "Qwen", "通义",
-        "Kimi", "智谱", "MiniMax", "ChatGPT", "GPT", "LLM", "AI Agent"
+        "ChatGPT", "OpenAI", "GPT", "Gemini", "DeepMind", "Claude", "Anthropic",
+        "DeepSeek", "Qwen", "通义", "千问", "Kimi", "智谱", "GLM", "MiniMax",
+        "大模型", "语言模型", "多模态", "推理模型", "AI Agent", "智能体",
+        "具身智能", "人形机器人", "机器人", "世界模型", "VLA", "文生视频",
+        "Sora", "模型发布", "模型更新", "开源模型", "AI芯片"
     )
     return terms.any { title.contains(it, ignoreCase = true) } ||
         Regex("""\bAI\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)
 }
 
-private fun inferCategory(title: String, fallback: String): String {
-    val drivingTerms = listOf("智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "智能网联", "NOA", "Robotaxi", "ADAS", "车载", "汽车智能化", "VLA")
-    if (drivingTerms.any { title.contains(it, ignoreCase = true) }) return "智能驾驶"
-    val aiTerms = listOf("大模型", "人工智能", "DeepSeek", "Qwen", "通义", "Kimi", "智谱", "MiniMax", "ChatGPT", "GPT", "LLM", "AI Agent", "机器人")
-    return if (aiTerms.any { title.contains(it, ignoreCase = true) } ||
-        Regex("""\bAI\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)) "AI" else fallback
+internal fun isRelevantChinaTech(title: String): Boolean =
+    isRelevantDriving(title) || isRelevantAi(title)
+
+internal fun inferStoryKind(title: String, fallback: String): String {
+    val t = title.lowercase(Locale.ROOT)
+    return when {
+        listOf("裁员", "组织调整", "重组", "团队解散", "人员调整", "离职").any { t.contains(it) } -> "组织变化"
+        listOf("ota", "版本", "推送", "升级", "新功能", "release notes").any { t.contains(it) } -> "版本更新"
+        listOf("定点", "量产", "交付", "上车", "客户合作").any { t.contains(it) } -> "定点量产"
+        else -> fallback
+    }
+}
+
+internal fun storyPriority(story: Story): Int = when {
+    story.kind == "组织变化" -> 5
+    story.kind == "版本更新" -> 4
+    story.kind == "定点量产" -> 3
+    story.kind == "技术进展" -> 2
+    story.category == "智能驾驶" -> 1
+    else -> 0
 }
 
 internal fun parsePublishedAt(value: String): Long {

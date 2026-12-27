@@ -56,4 +56,26 @@ class FeedParsingTest {
         )
         assertTrue(actual.isEmpty())
     }
+    @Test
+    fun rejectsGenericCarSalesNewsFromDrivingFeed() {
+        assertTrue(!isRelevantDriving("某品牌推出新款 SUV 并公布售价"))
+        assertTrue(!isRelevantDriving("车企公布年度销量和促销政策"))
+    }
+
+    @Test
+    fun acceptsSupplierSoftwareAndOrganizationEvents() {
+        assertTrue(isRelevantDriving("卓驭发布智驾软件新版本"))
+        assertTrue(isRelevantDriving("Momenta 智驾团队组织调整"))
+        assertEquals("组织变化", inferStoryKind("Momenta 智驾团队裁员", "行业动态"))
+        assertEquals("版本更新", inferStoryKind("小鹏 XNGP OTA 新版本推送", "行业动态"))
+    }
+
+    @Test
+    fun aiFeedIncludesMajorModelsAndEmbodiedAiWithoutDrivingContext() {
+        assertTrue(isRelevantAi("OpenAI 发布 ChatGPT 新模型"))
+        assertTrue(isRelevantAi("Google Gemini 推出模型更新"))
+        assertTrue(isRelevantAi("具身智能机器人新进展"))
+        assertTrue(!isRelevantAi("某品牌汽车公布新车售价"))
+    }
+
 }
