@@ -47,7 +47,8 @@
 ## 下载与安装
 
 - 当前正式版本：**v1.8.2**
-- Android 安装包：请前往本仓库的 [Releases 页面](https://github.com/hunterlew/AutoPilot-Intelligence/releases) 获取正式发布版本。
+- 正式版发布入口：[GitHub Releases](https://github.com/hunterlew/AutoPilot-Intelligence/releases)。正式 Release 附件发布后，可在此下载 APK。
+- 当前 CI 构建产物可在 GitHub Actions 对应工作流的 Artifacts 中获取；该临时产物有保留期限，不等同于长期正式发行附件。
 - 安装前请确认下载来源为本项目的 GitHub 仓库。若系统提示安装风险，请核对文件来源后再决定是否继续。
 
 ## 版本记录
