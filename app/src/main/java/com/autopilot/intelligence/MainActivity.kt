@@ -797,13 +797,34 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         SearchFeed("智能驾驶供应商 新定点 项目定点 量产交付 客户合作", "智能驾驶", "定点量产"),
         SearchFeed("端到端 VLA 世界模型 城市NOA 算法模型 技术突破", "智能驾驶", "技术进展"),
         SearchFeed("Robotaxi Waymo Apollo Go 萝卜快跑 自动驾驶 商业化", "智能驾驶", "技术进展"),
-        SearchFeed("OpenAI ChatGPT GPT new model release update", "AI", "模型发布"),
-        SearchFeed("Google Gemini DeepMind new model release update", "AI", "模型发布"),
-        SearchFeed("Anthropic Claude model release update", "AI", "模型发布"),
-        SearchFeed("DeepSeek Qwen 通义 千问 大模型 新版本 发布", "AI", "模型发布"),
-        SearchFeed("智谱 GLM MiniMax Kimi 大模型 新版本 发布", "AI", "模型发布"),
-        SearchFeed("具身智能 机器人 VLA 世界模型 最新进展", "AI", "具身智能"),
-        SearchFeed("AI Agent 多模态模型 推理模型 重要发布", "AI", "AI进展")
+    )
+    val aiSearches = listOf(
+        SearchFeed("OpenAI ChatGPT GPT model release update official", "AI", "模型发布"),
+        SearchFeed("Google Gemini DeepMind model release update official", "AI", "模型发布"),
+        SearchFeed("Anthropic Claude model release update official", "AI", "模型发布"),
+        SearchFeed("Meta Muse AI model release update", "AI", "模型发布"),
+        SearchFeed("DeepSeek Qwen 通义 千问 大模型 新版本 API 更新", "AI", "模型发布"),
+        SearchFeed("智谱 GLM MiniMax Kimi 大模型 新版本 API 更新", "AI", "模型发布"),
+        SearchFeed("ChatGPT Gemini Claude Muse 实测 对比 benchmark benchmark results", "AI", "实测评测"),
+        SearchFeed("ChatGPT Gemini Claude 使用技巧 工作流 实战案例", "AI", "使用实践"),
+        SearchFeed("Gemini AI Studio Antigravity 实际项目 build demo", "AI", "使用实践"),
+        SearchFeed("OpenAI Codex ChatGPT API coding agent developer workflow", "AI", "开发实践"),
+        SearchFeed("Claude Code Cursor agent coding workflow 实战", "AI", "开发实践"),
+        SearchFeed("Meta Muse Code agent coding use case", "AI", "开发实践"),
+        SearchFeed("AI agent MCP tool calling browser computer use 实测", "AI", "使用实践"),
+        SearchFeed("多模态模型 图像 视频 语音 理解 生成 实测", "AI", "实测评测"),
+        SearchFeed("VLA 世界模型 具身智能 模型 技术论文 benchmark", "AI", "前沿研究")
+    )
+    val aiTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
+    aiSearches.forEach { feed ->
+        aiTasks.add(java.util.concurrent.Callable {
+            runCatching {
+                fetchRss(feed, daysWindow)
+                    .filter { isRelevantAi(it.title) }
+                    .map { it.copy(category = "AI", kind = inferAiStoryKind(it.title, feed.kind)) }
+            }.getOrDefault(emptyList())
+        })
+    }
     )
     val newsTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
     newsSearches.forEach { feed ->
@@ -869,6 +890,8 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         })
     }
 
+    // AI discovery has its own independent search budget and cannot be crowded out by auto news.
+    val aiStories = collectFeedTasks(aiTasks, 15)
     val news = collectFeedTasks(newsTasks, 12)
     val videos = collectFeedTasks(videoTasks, 14)
         .map { it.copy(category = "智能驾驶", kind = "实测视频") }
@@ -878,7 +901,9 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
     val distinctVideos = videos.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) }
-    return (distinctNews + distinctVideos)
+    val distinctAi = aiStories.distinctBy { it.link }
+        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
+    return (distinctNews + distinctAi + distinctVideos)
         .sortedWith(compareByDescending<Story> { storyPriority(it) }.thenByDescending { it.publishedAt })
 }
 
@@ -1213,15 +1238,35 @@ internal fun balanceVideoCoverage(stories: List<Story>, perVendorLimit: Int = 8)
 }
 
 internal fun isRelevantAi(title: String): Boolean {
-    val terms = listOf(
-        "ChatGPT", "OpenAI", "GPT", "Gemini", "DeepMind", "Claude", "Anthropic",
-        "DeepSeek", "Qwen", "通义", "千问", "Kimi", "智谱", "GLM", "MiniMax",
-        "大模型", "语言模型", "多模态", "推理模型", "AI Agent", "智能体",
-        "具身智能", "人形机器人", "机器人", "世界模型", "VLA", "文生视频",
-        "Sora", "模型发布", "模型更新", "开源模型", "AI芯片"
+    val t = title.lowercase(Locale.ROOT)
+    val modelOrTool = listOf(
+        "chatgpt", "openai", "gpt", "gemini", "deepmind", "claude", "anthropic",
+        "muse", "meta ai", "deepseek", "qwen", "通义", "千问", "kimi", "智谱",
+        "glm", "minimax", "豆包", "文心", "讯飞星火", "sora", "veo",
+        "ai studio", "codex", "claude code", "cursor", "antigravity",
+        "大模型", "语言模型", "多模态模型", "推理模型", "开源模型", "世界模型", "vla"
     )
-    return terms.any { title.contains(it, ignoreCase = true) } ||
-        Regex("""\bAI\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)
+    val practicalSignal = listOf(
+        "发布", "推出", "更新", "升级", "版本", "api", "benchmark", "基准",
+        "评测", "实测", "对比", "体验", "教程", "工作流", "实战", "案例",
+        "怎么用", "使用", "效率", "coding", "agent", "智能体", "工具调用",
+        "mcp", "代码", "编程", "图像", "视频", "语音", "推理", "开源", "论文"
+    )
+    val vagueOnly = listOf("融资", "估值", "战略布局", "行业展望", "市场预测", "生态大会")
+    val hasModel = modelOrTool.any { t.contains(it) }
+    val hasPracticalSignal = practicalSignal.any { t.contains(it) }
+    return hasModel && hasPracticalSignal &&
+        !(vagueOnly.any { t.contains(it) } && !listOf("发布", "更新", "版本", "实测", "评测", "benchmark", "api").any { t.contains(it) })
+}
+
+internal fun inferAiStoryKind(title: String, fallback: String): String {
+    val t = title.lowercase(Locale.ROOT)
+    return when {
+        listOf("benchmark", "基准", "评测", "实测", "对比").any { t.contains(it) } -> "实测评测"
+        listOf("教程", "工作流", "实战", "案例", "怎么用", "使用", "coding", "编程").any { t.contains(it) } -> "使用实践"
+        listOf("api", "发布", "推出", "更新", "升级", "版本").any { t.contains(it) } -> "模型发布"
+        else -> fallback
+    }
 }
 
 internal fun isRelevantChinaTech(title: String): Boolean =
