@@ -101,6 +101,11 @@ fun IntelligenceApp() {
     var focusTesla by remember { mutableStateOf(prefs.getBoolean("focus_tesla", true)) }
     var focusChina by remember { mutableStateOf(prefs.getBoolean("focus_china", true)) }
     var focusAI by remember { mutableStateOf(prefs.getBoolean("focus_ai", true)) }
+    var updateStatus by remember { mutableStateOf("尚未检查") }
+    var latestVersion by remember { mutableStateOf("") }
+    var releaseNotes by remember { mutableStateOf("") }
+    var downloadUrl by remember { mutableStateOf("") }
+    val currentVersion = BuildConfig.VERSION_NAME
     val scope = rememberCoroutineScope()
     val dark = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val bg = if (dark) Color(0xFF101114) else Color(0xFFF5F5F7)
@@ -208,44 +213,22 @@ fun IntelligenceApp() {
                         focusTesla, { focusTesla = it; prefs.edit().putBoolean("focus_tesla", it).apply() },
                         focusChina, { focusChina = it; prefs.edit().putBoolean("focus_china", it).apply() },
                         focusAI, { focusAI = it; prefs.edit().putBoolean("focus_ai", it).apply() },
+                        currentVersion, updateStatus, latestVersion, releaseNotes, downloadUrl,
+                        { scope.launch {
+                            updateStatus = "正在检查更新…"
+                            val info = withContext(Dispatchers.IO) { fetchLatestRelease(currentVersion) }
+                            latestVersion = info.version
+                            releaseNotes = info.notes
+                            downloadUrl = info.apkUrl
+                            updateStatus = info.status
+                        } },
+                        { if (downloadUrl.isNotBlank()) runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+                        } },
                         accent, panel, foreground, muted
                     )
                 } else {
                 Spacer(Modifier.height(8.dp))
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            when (section) {
-                                "版本更新" -> "最新版本追踪"
-                                "实测视频" -> "最新实测与评测"
-                                "行业动态" -> "行业重要事件"
-                                "AI 前沿" -> "AI 最新进展"
-                                "收藏" -> "我的收藏"
-                                else -> "最新智驾版本"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            when (section) {
-                                "版本更新" -> "重点搜索 FSD、ADS、NOA、OTA 等版本号与推送动态。注意区分已推送、早期体验和仅预告。"
-                                "实测视频" -> "优先检索道路实拍、博主评测、版本体验与横向对比；打开原文核对视频内容。"
-                                "行业动态" -> "聚焦企业发布、量产进展、组织变化与关键技术事件；按发布时间倒序。"
-                                "AI 前沿" -> "关注模型发布、Agent、具身智能、算力与开源项目；按发布时间倒序。"
-                                "收藏" -> "收藏的版本、视频和行业情报会显示在这里。"
-                                else -> "追踪 FSD、ADS、NOA 等智驾系统版本与 OTA 推送；按发布时间倒序。"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -255,13 +238,7 @@ fun IntelligenceApp() {
                     placeholder = { Text("例如：FSD 15.2、ADS、XNGP、端到端") }
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("实时检索公开来源", style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary)
-                    Text(" · 结果需打开原文核验", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(8.dp))
+
 
                 when {
                     loading && stories.isEmpty() -> Box(
@@ -331,6 +308,8 @@ fun SettingsPage(
     tesla: Boolean, onTesla: (Boolean) -> Unit,
     china: Boolean, onChina: (Boolean) -> Unit,
     ai: Boolean, onAi: (Boolean) -> Unit,
+    currentVersion: String, updateStatus: String, latestVersion: String, releaseNotes: String, downloadUrl: String,
+    onCheckUpdates: () -> Unit, onDownloadUpdate: () -> Unit,
     accent: Color, panel: Color, foreground: Color, muted: Color
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
@@ -354,10 +333,35 @@ fun SettingsPage(
         item { PreferenceGroup("内容范围", panel, muted) {
             PreferenceChoices("保留最近内容", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
         } }
+        item { PreferenceGroup("关于", panel, muted) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                Text("智驾情报", color = foreground, fontWeight = FontWeight.SemiBold)
+                Text("当前版本  $currentVersion", color = muted, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Text("版本变更", color = foreground, fontWeight = FontWeight.Medium)
+                Text("1.6.0  ·  浅色图标、关于与更新检测、栏目搜索布局统一、视频发布时间优化。",
+                    color = muted, style = MaterialTheme.typography.bodySmall)
+                Text("1.5.0  ·  系统主题、YouTube / 哔哩哔哩来源设置与关注偏好。",
+                    color = muted, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(12.dp))
+                Text(updateStatus, color = accent, style = MaterialTheme.typography.bodySmall)
+                if (latestVersion.isNotBlank()) {
+                    Text("最新版本  $latestVersion", color = foreground, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (releaseNotes.isNotBlank()) {
+                    Text(releaseNotes.take(700), color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onCheckUpdates) { Text("检查更新") }
+                    if (downloadUrl.isNotBlank()) Button(onClick = onDownloadUpdate) { Text("下载并更新") }
+                }
+            }
+        } }
         item {
             Text("设置保存在本机。平台访问能力取决于当前网络；关闭来源后，刷新时将不再请求该平台。",
                 color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-            Text("智驾情报 · 1.5.0", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 24.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -441,33 +445,88 @@ fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -
                 Spacer(Modifier.height(10.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(story.source, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.weight(1f))
+                Text(formatStoryTime(story), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(story.title, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = if (saved) "★ 已收藏" else "☆ 收藏",
-                    color = if (saved) Color(0xFFB07820) else Color(0xFF9DB2BE),
+                    color = if (saved) Color(0xFFB07820) else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.clickable(onClick = onBookmark).padding(horizontal = 8.dp, vertical = 6.dp)
                 )
                 Text(
                     text = "↗ 分享",
-                    color = Color(0xFF65CFC3),
+                    color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.clickable(onClick = onShare).padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(story.title, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(story.source, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.weight(1f))
-                Text(story.published, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
     }
+}
+
+private data class ReleaseInfo(val version: String, val notes: String, val apkUrl: String, val status: String)
+
+private fun fetchLatestRelease(currentVersion: String): ReleaseInfo {
+    return runCatching {
+        val connection = (URL("https://api.github.com/repos/hunterlew/AutoPilot-Intelligence/releases/latest")
+            .openConnection() as HttpURLConnection).apply {
+            connectTimeout = 9000
+            readTimeout = 10000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "ZhiJiaIntelligence-Android")
+        }
+        try {
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val json = JSONObject(body)
+            val tag = json.optString("tag_name").removePrefix("v")
+            val notes = json.optString("body")
+            val assets = json.optJSONArray("assets")
+            var apk = ""
+            if (assets != null) for (i in 0 until assets.length()) {
+                val item = assets.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                if (name.endsWith(".apk", true)) {
+                    apk = item.optString("browser_download_url")
+                    break
+                }
+            }
+            val newer = compareVersions(tag, currentVersion) > 0
+            val status = when {
+                tag.isBlank() -> "暂未找到正式发布版本"
+                !newer -> "当前已是最新版本"
+                apk.isBlank() -> "发现新版本，但发布页暂未提供 APK 安装包"
+                else -> "发现新版本，可下载更新"
+            }
+            ReleaseInfo(tag, notes, if (newer) apk else "", status)
+        } finally { connection.disconnect() }
+    }.getOrElse { ReleaseInfo("", "", "", "检查失败，请稍后重试或检查网络") }
+}
+
+private fun compareVersions(a: String, b: String): Int {
+    val left = a.split(".").map { it.toIntOrNull() ?: 0 }
+    val right = b.split(".").map { it.toIntOrNull() ?: 0 }
+    for (i in 0 until maxOf(left.size, right.size)) {
+        val x = left.getOrElse(i) { 0 }
+        val y = right.getOrElse(i) { 0 }
+        if (x != y) return x.compareTo(y)
+    }
+    return 0
+}
+
+private fun formatStoryTime(story: Story): String {
+    val timestamp = if (story.publishedAt > 0L) story.publishedAt else parsePublishedAt(story.published)
+    return if (timestamp > 0L) "发布于 " + SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(timestamp))
+    else "时间待确认"
 }
 
 private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
