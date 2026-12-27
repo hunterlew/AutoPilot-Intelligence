@@ -92,7 +92,8 @@ fun IntelligenceApp() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf("版本更新") }
+    var section by remember { mutableStateOf("首页") }
+    var homeFilter by remember { mutableStateOf("全部") }
     val prefs = remember { context.getSharedPreferences("zhijia_preferences", android.content.Context.MODE_PRIVATE) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
     var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", true)) }
@@ -108,11 +109,11 @@ fun IntelligenceApp() {
     val currentVersion = BuildConfig.VERSION_NAME
     val scope = rememberCoroutineScope()
     val dark = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
-    val bg = if (dark) Color(0xFF101114) else Color(0xFFF5F5F7)
-    val panel = if (dark) Color(0xFF1C1C1E) else Color.White
-    val accent = if (dark) Color(0xFF8DE9DD) else Color(0xFF087F78)
-    val foreground = if (dark) Color(0xFFF5F5F7) else Color(0xFF171719)
-    val muted = if (dark) Color(0xFFAEAEB2) else Color(0xFF6E6E73)
+    val bg = if (dark) Color(0xFF0D1118) else Color(0xFFF4F7FC)
+    val panel = if (dark) Color(0xFF171F2B) else Color.White
+    val accent = if (dark) Color(0xFF69B7FF) else Color(0xFF1769E0)
+    val foreground = if (dark) Color(0xFFF4F7FC) else Color(0xFF142033)
+    val muted = if (dark) Color(0xFF9AA9BC) else Color(0xFF748198)
 
     suspend fun refresh() {
         loading = true
@@ -124,11 +125,8 @@ fun IntelligenceApp() {
             if (fresh.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
         } catch (e: Exception) {
             error = "暂时无法连接公开情报源，请检查网络后重试。"
-        } finally {
-            loading = false
-        }
+        } finally { loading = false }
     }
-
     LaunchedEffect(Unit) { refresh() }
 
     val visible = stories.filter { story ->
@@ -138,16 +136,20 @@ fun IntelligenceApp() {
             else -> focusChina || section == "收藏"
         }
         val matchesSection = when (section) {
-            "版本更新" -> story.kind == "版本更新"
+            "首页" -> true
             "实测视频" -> story.kind == "实测视频"
             "行业动态" -> story.kind == "行业动态" && story.category != "AI"
             "AI 前沿" -> story.category == "AI"
             "收藏" -> bookmarks.contains(story.link)
             else -> true
         }
-        matchesSection && matchesFocus && (query.isBlank() ||
-            story.title.contains(query, ignoreCase = true) ||
-            story.source.contains(query, ignoreCase = true))
+        val matchesHome = section != "首页" || homeFilter == "全部" ||
+            (homeFilter == "版本" && story.kind == "版本更新") ||
+            (homeFilter == "实测" && story.kind == "实测视频") ||
+            (homeFilter == "行业" && story.kind == "行业动态" && story.category != "AI") ||
+            (homeFilter == "AI" && story.category == "AI")
+        matchesFocus && matchesSection && matchesHome && (query.isBlank() ||
+            story.title.contains(query, true) || story.source.contains(query, true))
     }.sortedByDescending { it.publishedAt }
 
     MaterialTheme(
@@ -161,43 +163,23 @@ fun IntelligenceApp() {
     ) {
         Scaffold(
             containerColor = bg,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text("智驾情报", fontWeight = FontWeight.SemiBold, color = foreground)
-                    },
-                    actions = {
-                        Text(if (section == "设置") "完成" else "设置",
-                            modifier = Modifier.clickable { section = if (section == "设置") "版本更新" else "设置" }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            color = accent, fontWeight = FontWeight.Medium)
-                        if (section != "设置") Text(if (loading) "更新中" else "刷新",
-                            modifier = Modifier.clickable(enabled = !loading) { scope.launch { refresh() } }
-                                .padding(end = 16.dp, start = 8.dp), color = accent)
-                    }
-                )
-            },
             bottomBar = {
                 NavigationBar(containerColor = panel, contentColor = muted) {
-                    listOf("版本更新", "实测视频", "行业动态", "AI 前沿", "收藏").forEach { item ->
+                    val tabs = listOf("首页" to "⌂", "实测视频" to "▶", "行业动态" to "◇", "AI 前沿" to "✧", "收藏" to "♡")
+                    tabs.forEach { (name, glyph) ->
+                        val selected = section == name
                         NavigationBarItem(
-                            selected = section == item,
-                            onClick = { section = item },
-                            icon = { Text(when (item) {
-                                "版本更新" -> "↻"
-                                "实测视频" -> "▶"
-                                "行业动态" -> "◈"
-                                "AI 前沿" -> "✦"
-                                else -> "★"
-                            }) },
-                            label = { Text(item) }
+                            selected = selected,
+                            onClick = { section = name; query = "" },
+                            icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                            label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "策略"; "AI 前沿" -> "模型"; "收藏" -> "我的"; else -> "首页" }) }
                         )
                     }
                 }
             }
         ) { padding ->
             Column(
-                modifier = Modifier.fillMaxSize().background(bg).padding(padding).padding(horizontal = 16.dp)
+                Modifier.fillMaxSize().background(bg).padding(padding)
             ) {
                 if (section == "设置") {
                     SettingsPage(
@@ -212,87 +194,135 @@ fun IntelligenceApp() {
                         { scope.launch {
                             updateStatus = "正在检查更新…"
                             val info = withContext(Dispatchers.IO) { fetchLatestRelease(currentVersion) }
-                            latestVersion = info.version
-                            releaseNotes = info.notes
-                            downloadUrl = info.apkUrl
-                            updateStatus = info.status
+                            latestVersion = info.version; releaseNotes = info.notes
+                            downloadUrl = info.apkUrl; updateStatus = info.status
                         } },
-                        { if (downloadUrl.isNotBlank()) runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
-                        } },
+                        { if (downloadUrl.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) } },
                         accent, panel, foreground, muted
                     )
                 } else {
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = null,
-                    placeholder = { Text("搜索资讯、车型、版本或创作者") },
-                    shape = RoundedCornerShape(16.dp)
-                )
-                Spacer(Modifier.height(8.dp))
-
-
-                when {
-                    loading && stories.isEmpty() -> Box(
-                        Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center
-                    ) { CircularProgressIndicator() }
-                    error != null && stories.isEmpty() -> Box(
-                        Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 16.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(error ?: "")
-                            Spacer(Modifier.height(12.dp))
-                            Button(onClick = { scope.launch { refresh() } }) { Text("重新加载") }
+                        Column(Modifier.weight(1f)) {
+                            Text("智驾情报", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = foreground)
+                            Text(when(section) {
+                                "首页" -> "每日智能驾驶与 AI 进展"
+                                "实测视频" -> "真实道路 · 实测表现"
+                                "行业动态" -> "技术路线 · 量产进展"
+                                "AI 前沿" -> "模型 · 算力 · 智能体"
+                                else -> "已收藏的情报"
+                            }, color = muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Surface(
+                            color = panel, shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.clickable { section = if (section == "设置") "首页" else "设置" }
+                        ) { Text("⚙", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
+                        Spacer(Modifier.padding(horizontal = 3.dp))
+                        Surface(color = panel, shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.clickable(enabled = !loading) { scope.launch { refresh() } }) {
+                            Text(if (loading) "…" else "↻", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge)
                         }
                     }
-                    visible.isEmpty() -> Box(
-                        Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center
-                    ) {
-                        Text(if (section == "收藏") "还没有收藏内容" else "暂时没有匹配结果，试试刷新或更换关键词")
+                    if (section != "收藏") {
+                        Surface(
+                            color = panel, shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
+                                Text("⌕", color = accent, style = MaterialTheme.typography.headlineSmall)
+                                OutlinedTextField(
+                                    value = query, onValueChange = { query = it },
+                                    modifier = Modifier.weight(1f), singleLine = true,
+                                    placeholder = { Text("搜索新闻、车型、模型…", color = muted) },
+                                    shape = RoundedCornerShape(14.dp), label = null
+                                )
+                            }
+                        }
                     }
-                    else -> LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(visible, key = { it.link }) { story ->
-                            StoryCard(
-                                story = story,
-                                saved = bookmarks.contains(story.link),
-                                onBookmark = {
-                                    if (bookmarks.contains(story.link)) bookmarks.remove(story.link)
-                                    else bookmarks.add(story.link)
-                                },
-                                onOpen = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link)))
-                                    }
-                                },
-                                onShare = {
-                                    val shareText = buildString {
-                                        append(story.title)
-                                        append("\n来源：").append(story.source)
-                                        if (story.published.isNotBlank()) append("\n时间：").append(story.published)
-                                        append("\n").append(story.link)
-                                    }
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, story.title)
-                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, "分享智驾情报"))
+                    if (section == "首页") {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            listOf("全部", "版本", "实测", "行业", "AI").forEach { item ->
+                                val active = homeFilter == item
+                                Surface(color = if (active) accent else panel, shape = RoundedCornerShape(30.dp),
+                                    modifier = Modifier.clickable { homeFilter = item }) {
+                                    Text(item, color = if (active) Color.White else muted,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 17.dp, vertical = 9.dp))
                                 }
-                            )
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.height(7.dp))
+                    }
+                    if (section == "收藏") {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("我的收藏", color = foreground, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text("设置", color = accent, modifier = Modifier.clickable { section = "设置" }.padding(8.dp))
                         }
                     }
-                }
+                    when {
+                        loading && stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = accent) }
+                        error != null && stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(error ?: "", color = muted)
+                                Button(onClick = { scope.launch { refresh() } }) { Text("重新加载") }
+                            }
+                        }
+                        visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(if (section == "收藏") "还没有收藏内容" else "暂无匹配内容，试试调整筛选条件", color = muted)
+                        }
+                        else -> LazyColumn(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (section == "首页" && visible.isNotEmpty()) {
+                                item {
+                                    Text("今日精选", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp))
+                                    StoryCard(visible.first(), bookmarks.contains(visible.first().link),
+                                        { if (bookmarks.contains(visible.first().link)) bookmarks.remove(visible.first().link) else bookmarks.add(visible.first().link) },
+                                        { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(visible.first().link))) } },
+                                        { shareStory(context, visible.first()) }, featured = true)
+                                    Text("最新动态", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+                                }
+                                items(visible.drop(1), key = { it.link }) { story ->
+                                    StoryCard(story, bookmarks.contains(story.link),
+                                        { if (bookmarks.contains(story.link)) bookmarks.remove(story.link) else bookmarks.add(story.link) },
+                                        { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
+                                        { shareStory(context, story) })
+                                }
+                            } else {
+                                items(visible, key = { it.link }) { story ->
+                                    StoryCard(story, bookmarks.contains(story.link),
+                                        { if (bookmarks.contains(story.link)) bookmarks.remove(story.link) else bookmarks.add(story.link) },
+                                        { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
+                                        { shareStory(context, story) })
+                                }
+                            }
+                            item { Spacer(Modifier.height(12.dp)) }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+private fun shareStory(context: android.content.Context, story: Story) {
+    val text = buildString {
+        append(story.title); append("\n来源：").append(story.source)
+        if (story.published.isNotBlank()) append("\n时间：").append(story.published)
+        append("\n").append(story.link)
+    }
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, story.title); putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(intent, "分享智驾情报"))
 }
 
 @Composable
@@ -419,65 +449,64 @@ private fun PreferenceChoices(title: String, choices: List<Pair<String, String>>
 }
 
 @Composable
-fun StoryCard(story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -> Unit, onShare: () -> Unit) {
+fun StoryCard(
+    story: Story, saved: Boolean, onBookmark: () -> Unit, onOpen: () -> Unit,
+    onShare: () -> Unit, featured: Boolean = false
+) {
     var imageFailed by remember(story.link) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(if (featured) 26.dp else 22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(Modifier.padding(14.dp)) {
-            if (story.kind == "实测视频") {
-                if (story.imageUrl.startsWith("http") && !imageFailed) {
+        Column {
+            if (story.imageUrl.startsWith("http") && !imageFailed) {
+                Box {
                     AsyncImage(
-                        model = story.imageUrl,
-                        contentDescription = "智驾实测视频封面",
-                        modifier = Modifier.fillMaxWidth().height(205.dp).background(Color(0xFF183441), RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Crop,
-                        onError = { imageFailed = true }
+                        model = story.imageUrl, contentDescription = "资讯封面",
+                        modifier = Modifier.fillMaxWidth().height(if (featured || story.kind == "实测视频") 210.dp else 142.dp),
+                        contentScale = ContentScale.Crop, onError = { imageFailed = true }
                     )
-                } else {
-                    Box(
-                        Modifier.fillMaxWidth().height(170.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("▶", color = Color(0xFF36D6C5), style = MaterialTheme.typography.headlineLarge)
-                            Text("智驾实测视频", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text(if (imageFailed) "封面加载失败 · 点击卡片查看原视频" else "视频来源封面获取中",
-                                color = Color(0xFF9AB0BC), style = MaterialTheme.typography.labelSmall)
+                    if (story.kind == "实测视频") {
+                        Surface(color = Color(0xCC101820), shape = RoundedCornerShape(30.dp),
+                            modifier = Modifier.align(Alignment.Center)) {
+                            Text("▶", color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier.padding(horizontal = 17.dp, vertical = 9.dp))
                         }
                     }
+                    Surface(color = Color(0xB8000000), shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                        Text(when(story.kind) { "实测视频" -> "实测视频"; "版本更新" -> "版本动态"; else -> if (story.category == "AI") "AI 前沿" else "行业进展" },
+                            color = Color.White, style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
+            } else if (story.kind == "实测视频") {
+                Box(Modifier.fillMaxWidth().height(150.dp).background(Color(0xFF102A46)), contentAlignment = Alignment.Center) {
+                    Text("▶  智驾实测视频", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(story.source, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.weight(1f))
-                Text(formatStoryTime(story), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(story.title, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = if (saved) "★ 已收藏" else "☆ 收藏",
-                    color = if (saved) Color(0xFFB07820) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.clickable(onClick = onBookmark).padding(horizontal = 8.dp, vertical = 6.dp)
-                )
-                Text(
-                    text = "↗ 分享",
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.clickable(onClick = onShare).padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
-                )
+            Column(Modifier.padding(if (featured) 18.dp else 15.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(story.source, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(formatStoryTime(story), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(story.title, style = if (featured) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = if (featured) 3 else 2)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                    Text(if (story.kind == "实测视频") "查看原视频  ↗" else "阅读全文  ↗",
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (saved) "♥" else "♡", color = if (saved) Color(0xFFE45B76) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable(onClick = onBookmark).padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.titleMedium)
+                    Text("分享", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable(onClick = onShare).padding(start = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }
