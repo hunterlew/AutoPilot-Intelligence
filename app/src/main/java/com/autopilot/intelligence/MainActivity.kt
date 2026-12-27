@@ -755,7 +755,7 @@ private fun compareVersions(a: String, b: String): Int {
     return 0
 }
 
-internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean = publishedAt <= 0L || publishedAt >= cutoff
+internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean = publishedAt > 0L && publishedAt >= cutoff
 
 private fun serializeStories(stories: List<Story>): String {
     val array = org.json.JSONArray()
@@ -887,10 +887,10 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     // deadline, leaving the domestic provider with no time to return videos.
     videoQueries.forEach { query ->
         if (includeYouTube) videoTasks.add(java.util.concurrent.Callable {
-            runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) } }.getOrDefault(emptyList())
+            runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
         })
         if (includeBilibili) videoTasks.add(java.util.concurrent.Callable {
-            runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) } }.getOrDefault(emptyList())
+            runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
         })
     }
 
@@ -910,10 +910,11 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     val distinctNews = news.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
     val distinctVideos = videos.distinctBy { it.link }
-        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) }
+        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) && isRelevantDrivingVideo(it.title) }
+    val balancedVideos = balanceVideoCoverage(distinctVideos)
     val distinctAi = aiStories.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
-    return (distinctNews + distinctAi + distinctVideos)
+    return (distinctNews + distinctAi + balancedVideos)
         .sortedWith(compareByDescending<Story> { storyPriority(it) }.thenByDescending { it.publishedAt })
 }
 
