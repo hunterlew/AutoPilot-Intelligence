@@ -599,8 +599,13 @@ private fun fetchLatestRelease(currentVersion: String, channel: String): Release
             }
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val json = JSONObject(body)
-            val tag = json.optString("tag_name").removePrefix("v")
             val notes = json.optString("body")
+            // Rolling beta has a fixed Git tag; read its semantic version from release notes.
+            val tag = if (channel == "beta") {
+                Regex("版本号：([0-9]+(?:\\.[0-9]+)+)").find(notes)?.groupValues?.getOrNull(1).orEmpty()
+            } else {
+                json.optString("tag_name").removePrefix("v")
+            }
             val assets = json.optJSONArray("assets")
             var apk = ""
             if (assets != null) for (i in 0 until assets.length()) {

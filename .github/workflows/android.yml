@@ -67,6 +67,7 @@ jobs:
             自动更新的滚动内测版本。
             构建提交：${{ github.sha }}
             构建编号：${{ github.run_number }}
+            版本号：1.9.1.${{ github.run_number }}
           prerelease: true
           make_latest: false
           overwrite_files: true
