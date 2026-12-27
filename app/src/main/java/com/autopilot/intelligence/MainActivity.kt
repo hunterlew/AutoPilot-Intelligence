@@ -154,7 +154,7 @@ fun IntelligenceApp() {
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = Color(0xFF0D202B), contentColor = Color(0xFF9DB2BE) {
+                NavigationBar(containerColor = Color(0xFF0D202B), contentColor = Color(0xFF9DB2BE)) {
                     listOf("版本更新", "实测视频", "行业动态", "AI 前沿", "收藏").forEach { item ->
                         NavigationBarItem(
                             selected = section == item,
