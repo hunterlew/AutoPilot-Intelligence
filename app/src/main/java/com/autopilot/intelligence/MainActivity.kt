@@ -1166,7 +1166,7 @@ internal fun isRelevantDrivingVideo(title: String): Boolean {
         "Robotaxi", "Momenta", "卓驭", "元戎启行", "地平线", "轻舟智航", "Waymo", "萝卜快跑"
     )
     val evidenceTerms = listOf(
-        "实测", "实测", "测试", "道路", "路测", "挑战", "比赛", "竞赛", "横评", "对比",
+        "实测", "测试", "道路", "路测", "挑战", "比赛", "竞赛", "横评", "对比",
         "体验", "演示", "复杂路况", "无保护", "接管", "避障", "泊车", "领航", "通勤"
     )
     return drivingTerms.any { title.contains(it, ignoreCase = true) } &&
@@ -1192,7 +1192,11 @@ internal fun videoVendorBucket(title: String): String {
         "萝卜快跑" to listOf("萝卜快跑", "百度 Apollo")
     )
     return vendors.firstOrNull { (_, terms) ->
-        terms.any { title.contains(it, ignoreCase = true) }
+        terms.any { term ->
+            if (term.all { it.code < 128 && it.isLetter() }) {
+                Regex("""(?i)(?<![A-Za-z])${Regex.escape(term)}(?![A-Za-z])""").containsMatchIn(title)
+            } else title.contains(term, ignoreCase = true)
+        }
     }?.first ?: "其他智驾"
 }
 

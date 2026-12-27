@@ -94,6 +94,12 @@ class FeedParsingTest {
     }
 
     @Test
+    fun videoVendorBucketingDoesNotMatchAcronymsInsideEnglishWords() {
+        assertEquals("特斯拉", videoVendorBucket("Tesla FSD roads test"))
+        assertTrue(videoVendorBucket("Shadow mode test") != "小米")
+    }
+
+    @Test
     fun aiFeedIncludesMajorModelsAndEmbodiedAiWithoutDrivingContext() {
         assertTrue(isRelevantAi("OpenAI 发布 ChatGPT 新模型"))
         assertTrue(isRelevantAi("Google Gemini 推出模型更新"))
