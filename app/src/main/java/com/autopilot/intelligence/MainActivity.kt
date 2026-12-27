@@ -89,7 +89,7 @@ fun IntelligenceApp() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf("版本更新") }
+    var section by remember { mutableStateOf("今日") }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -155,15 +155,14 @@ fun IntelligenceApp() {
             },
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF0D202B), contentColor = Color(0xFF9DB2BE)) {
-                    listOf("版本更新", "实测视频", "行业动态", "AI 前沿", "收藏").forEach { item ->
+                    listOf("今日", "版本更新", "实测视频", "收藏").forEach { item ->
                         NavigationBarItem(
                             selected = section == item,
                             onClick = { section = item },
                             icon = { Text(when (item) {
+                                "今日" -> "⌂"
                                 "版本更新" -> "↻"
                                 "实测视频" -> "▶"
-                                "行业动态" -> "车"
-                                "AI 前沿" -> "AI"
                                 else -> "★"
                             }) },
                             label = { Text(item) }
