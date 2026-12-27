@@ -552,6 +552,8 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         SearchFeed("Alex智能车研究所 智驾纽北 智驾评测 实测 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("智驾先生 智能车工作室 懂车帝 智驾横评 实测 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("大家车言论 E电园 汽车之家 智驾评测 辅助驾驶 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("陈震 电动知士大雨 小特叔叔 特斯拉 FSD 实测 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("小冯在天津 王船船 特斯拉 FSD 车主实测 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("自动驾驶 量产 技术进展 安全 产业政策 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("AI model release agent embodied AI robotics when:14d", "AI", "行业动态")
     )
@@ -575,6 +577,13 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
             addAll(fetchBilibiliVideos("懂车帝 智驾实测 横评"))
             addAll(fetchBilibiliVideos("E电园 智驾评测"))
             addAll(fetchBilibiliVideos("麻薯说车 辅助驾驶实测"))
+            addAll(fetchBilibiliVideos("陈震 特斯拉 FSD 实测"))
+            addAll(fetchBilibiliVideos("电动知士大雨 特斯拉 FSD"))
+            addAll(fetchBilibiliVideos("小特叔叔 特斯拉 FSD"))
+            addAll(fetchBilibiliVideos("小冯在天津 FSD在路上"))
+            addAll(fetchBilibiliVideos("特斯拉那点事 FSD"))
+            addAll(fetchBilibiliVideos("王船船 特斯拉 FSD"))
+            addAll(fetchBilibiliVideos("智能车研究所 特斯拉 FSD"))
         }
     }
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
