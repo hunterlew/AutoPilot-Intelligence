@@ -504,7 +504,7 @@ fun StoryCard(
                         modifier = Modifier.clickable(onClick = onBookmark).padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.titleMedium)
                     Text("分享", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(onClick = onShare).padding(start = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.clickable(onClick = onShare).padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
                         style = MaterialTheme.typography.labelMedium)
                 }
             }
