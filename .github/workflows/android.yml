@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Move rolling beta tag to this commit
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/release/2.0.0'
         uses: actions/github-script@v7
         with:
           script: |
@@ -66,16 +66,16 @@ jobs:
               await github.rest.git.createRef({ owner: context.repo.owner, repo: context.repo.repo, ref: 'refs/tags/' + tag, sha: context.sha });
             }
       - name: Publish rolling Beta Release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/release/2.0.0'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: beta-latest
-          name: 智驾情报 Beta（滚动内测）
+          name: 智驾情报 2.0.0 Beta（滚动内测）
           body: |
-            自动更新的滚动内测版本。
+            自动更新的 2.0.0 滚动内测版本。
             构建提交：${{ github.sha }}
             构建编号：${{ github.run_number }}
-            版本号：1.9.1.${{ github.run_number }}
+            版本号：2.0.0-dev.${{ github.run_number }}
           prerelease: true
           make_latest: false
           overwrite_files: true
