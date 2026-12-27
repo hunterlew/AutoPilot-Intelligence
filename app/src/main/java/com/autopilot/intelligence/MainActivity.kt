@@ -1484,3 +1484,6 @@ internal fun extractThumbnail(description: String, link: String): String {
         .find(description)?.groupValues?.getOrNull(1).orEmpty()
     if (htmlImage.startsWith("https://") || htmlImage.startsWith("http://")) return htmlImage
     val videoId = Regex("""(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{11})""")
+        .find(link)?.groupValues?.getOrNull(1)
+    return if (videoId != null) "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" else ""
+}
