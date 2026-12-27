@@ -7,6 +7,7 @@ import android.util.Xml
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +26,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,6 +99,10 @@ fun IntelligenceApp() {
     var query by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("首页") }
     var homeFilter by remember { mutableStateOf("全部") }
+    val hotwords = remember { mutableStateListOf<String>().apply { addAll(prefsHotwords(context)) } }
+    var manageHotwords by remember { mutableStateOf(false) }
+    var hotwordInput by remember { mutableStateOf("") }
+    var editingHotword by remember { mutableStateOf<String?>(null) }
     val prefs = remember { context.getSharedPreferences("zhijia_preferences", android.content.Context.MODE_PRIVATE) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
     var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", true)) }
@@ -144,11 +153,7 @@ fun IntelligenceApp() {
             "收藏" -> bookmarks.contains(story.link)
             else -> true
         }
-        val matchesHome = section != "首页" || homeFilter == "全部" ||
-            (homeFilter == "版本" && story.kind == "版本更新") ||
-            (homeFilter == "实测" && story.kind == "实测视频") ||
-            (homeFilter == "行业" && story.kind == "行业动态" && story.category != "AI") ||
-            (homeFilter == "AI" && story.category == "AI")
+        val matchesHome = true
         matchesFocus && matchesSection && matchesHome && (query.isBlank() ||
             story.title.contains(query, true) || story.source.contains(query, true))
     }.sortedByDescending { it.publishedAt }
@@ -162,6 +167,42 @@ fun IntelligenceApp() {
             onBackground = foreground, onSurface = foreground, onSurfaceVariant = muted
         )
     ) {
+        if (manageHotwords) {
+            AlertDialog(
+                onDismissRequest = { manageHotwords = false; hotwordInput = ""; editingHotword = null },
+                title = { Text("管理搜索热词") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("点击已有热词可编辑，使用删除按钮移除。", color = muted, style = MaterialTheme.typography.bodySmall)
+                        hotwords.forEach { word ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(word, modifier = Modifier.weight(1f), color = foreground)
+                                TextButton(onClick = { editingHotword = word; hotwordInput = word }) { Text("编辑") }
+                                TextButton(onClick = {
+                                    hotwords.remove(word)
+                                    prefs.edit().putStringSet("search_hotwords", hotwords.toSet()).apply()
+                                    if (editingHotword == word) { editingHotword = null; hotwordInput = "" }
+                                }) { Text("删除") }
+                            }
+                        }
+                        TextField(value = hotwordInput, onValueChange = { hotwordInput = it }, singleLine = true,
+                            label = { Text(if (editingHotword == null) "添加热词" else "修改热词") })
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val value = hotwordInput.trim()
+                        if (value.isNotEmpty()) {
+                            editingHotword?.let { hotwords.remove(it) }
+                            if (!hotwords.contains(value)) hotwords.add(value)
+                            prefs.edit().putStringSet("search_hotwords", hotwords.toSet()).apply()
+                        }
+                        hotwordInput = ""; editingHotword = null
+                    }) { Text(if (editingHotword == null) "添加" else "保存") }
+                },
+                dismissButton = { TextButton(onClick = { manageHotwords = false; hotwordInput = ""; editingHotword = null }) { Text("完成") } }
+            )
+        }
         Scaffold(
             containerColor = bg,
             bottomBar = {
@@ -221,38 +262,46 @@ fun IntelligenceApp() {
                             color = panel, shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.clickable { section = if (section == "设置") "首页" else "设置" }
                         ) { Text("⚙", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
-                        Spacer(Modifier.padding(horizontal = 3.dp))
-                        Surface(color = panel, shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.clickable(enabled = !loading) { scope.launch { refresh() } }) {
-                            Text(if (loading) "…" else "↻", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge)
-                        }
+
                     }
                     if (section != "收藏") {
                         Surface(
-                            color = panel, shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
+                            color = if (dark) Color(0xFF202A38) else Color(0xFFEAF0F8),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp).height(52.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
-                                Text("⌕", color = accent, style = MaterialTheme.typography.headlineSmall)
-                                OutlinedTextField(
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 15.dp)) {
+                                Text("⌕", color = accent, style = MaterialTheme.typography.titleLarge)
+                                BasicTextField(
                                     value = query, onValueChange = { query = it },
-                                    modifier = Modifier.weight(1f), singleLine = true,
-                                    placeholder = { Text("搜索新闻、车型、模型…", color = muted) },
-                                    shape = RoundedCornerShape(14.dp), label = null
+                                    modifier = Modifier.weight(1f).padding(start = 10.dp), singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = foreground),
+                                    decorationBox = { inner ->
+                                        if (query.isEmpty()) Text("搜索新闻、车型、模型…", color = muted, style = MaterialTheme.typography.bodyMedium)
+                                        inner()
+                                    }
                                 )
+                                if (query.isNotEmpty()) Text("清除", color = accent, style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.clickable { query = "" }.padding(start = 8.dp))
                             }
                         }
                     }
                     if (section == "首页") {
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            listOf("全部", "版本", "实测", "行业", "AI").forEach { item ->
-                                val active = homeFilter == item
-                                Surface(color = if (active) accent else panel, shape = RoundedCornerShape(30.dp),
-                                    modifier = Modifier.clickable { homeFilter = item }) {
-                                    Text(item, color = if (active) Color.White else muted,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 17.dp, vertical = 9.dp))
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("热门搜索", color = muted, style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.weight(1f))
+                            Text("管理", color = accent, style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.clickable { manageHotwords = true }.padding(vertical = 4.dp))
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 1.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            hotwords.forEach { word ->
+                                Surface(color = if (dark) Color(0xFF202A38) else Color(0xFFE8EEF7),
+                                    shape = RoundedCornerShape(30.dp), modifier = Modifier.clickable { query = word }) {
+                                    Text(word, color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
                                 }
                             }
                         }
@@ -277,10 +326,15 @@ fun IntelligenceApp() {
                         visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(if (section == "收藏") "还没有收藏内容" else "暂无匹配内容，试试调整筛选条件", color = muted)
                         }
-                        else -> LazyColumn(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        else -> PullToRefreshBox(
+                            isRefreshing = loading,
+                            onRefresh = { if (!loading) scope.launch { refresh() } },
+                            modifier = Modifier.fillMaxSize()
                         ) {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                             if (section == "首页" && visible.isNotEmpty()) {
                                 item {
                                     Text("今日精选", color = foreground, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
@@ -307,12 +361,18 @@ fun IntelligenceApp() {
                                 }
                             }
                             item { Spacer(Modifier.height(12.dp)) }
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun prefsHotwords(context: android.content.Context): Set<String> {
+    val prefs = context.getSharedPreferences("zhijia_preferences", android.content.Context.MODE_PRIVATE)
+    return prefs.getStringSet("search_hotwords", null)?.toSet() ?: linkedSetOf("特斯拉", "ChatGPT", "卓驭")
 }
 
 private fun shareStory(context: android.content.Context, story: Story) {

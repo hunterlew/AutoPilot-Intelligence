@@ -34,7 +34,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             APP_VERSION="${GITHUB_REF_NAME#v}"
           else
-            APP_VERSION="1.9.0.${GITHUB_RUN_NUMBER}"
+            APP_VERSION="1.9.1.${GITHUB_RUN_NUMBER}"
           fi
           gradle assembleDebug --no-daemon -PbuildNumber="$GITHUB_RUN_NUMBER" -PappVersion="$APP_VERSION"
       - name: Upload APK artifact
