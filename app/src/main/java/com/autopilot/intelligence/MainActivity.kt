@@ -106,6 +106,7 @@ fun IntelligenceApp() {
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("行业动态") }
+    var previousSection by remember { mutableStateOf("行业动态") }
     var homeFilter by remember { mutableStateOf("全部") }
     val hotwords = remember { mutableStateListOf<String>().apply { addAll(prefsHotwords(context)) } }
     var manageHotwords by remember { mutableStateOf(false) }
@@ -160,7 +161,7 @@ fun IntelligenceApp() {
     }
     BackHandler(enabled = section == "设置" || manageHotwords) {
         if (manageHotwords) { manageHotwords = false; hotwordInput = ""; editingHotword = null }
-        else section = "行业动态"
+        else section = previousSection
     }
 
     LaunchedEffect(Unit) { refresh() }
@@ -232,16 +233,18 @@ fun IntelligenceApp() {
         Scaffold(
             containerColor = bg,
             bottomBar = {
-                NavigationBar(containerColor = panel, contentColor = muted) {
-                    val tabs = listOf("行业动态" to "◇", "实测视频" to "▶", "AI 前沿" to "✧", "收藏" to "♡")
-                    tabs.forEach { (name, glyph) ->
-                        val selected = section == name
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { section = name; query = "" },
-                            icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
-                            label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "资讯"; "AI 前沿" -> "模型"; else -> "我的" }) }
-                        )
+                if (section != "设置") {
+                    NavigationBar(containerColor = panel, contentColor = muted) {
+                        val tabs = listOf("行业动态" to "◇", "实测视频" to "▶", "AI 前沿" to "✧", "收藏" to "♡")
+                        tabs.forEach { (name, glyph) ->
+                            val selected = section == name
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { section = name; query = "" },
+                                icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                                label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "资讯"; "AI 前沿" -> "模型"; else -> "我的" }) }
+                            )
+                        }
                     }
                 }
             }
@@ -251,6 +254,7 @@ fun IntelligenceApp() {
             ) {
                 if (section == "设置") {
                     SettingsPage(
+                        { section = previousSection },
                         themeMode, { themeMode = it; prefs.edit().putString("theme", it).apply() },
                         youtubeEnabled, { youtubeEnabled = it; prefs.edit().putBoolean("youtube", it).apply(); scope.launch { refresh() } },
                         bilibiliEnabled, { bilibiliEnabled = it; prefs.edit().putBoolean("bilibili", it).apply(); scope.launch { refresh() } },
@@ -312,7 +316,7 @@ fun IntelligenceApp() {
                         }
                         Surface(
                             color = panel, shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.clickable { section = "设置" }
+                            modifier = Modifier.clickable { previousSection = section; section = "设置" }
                         ) { Text("⚙", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
 
                     }
@@ -447,6 +451,7 @@ private fun shareStory(context: android.content.Context, story: Story) {
 
 @Composable
 fun SettingsPage(
+    onBack: () -> Unit,
     theme: String, onTheme: (String) -> Unit,
     youtube: Boolean, onYoutube: (Boolean) -> Unit,
     bilibili: Boolean, onBilibili: (Boolean) -> Unit,
@@ -461,8 +466,13 @@ fun SettingsPage(
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
         item {
-            Spacer(Modifier.height(8.dp))
-            Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = foreground)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onBack) { Text("‹ 返回") }
+                Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = foreground)
+            }
         }
         item { PreferenceGroup("外观", panel, muted) {
             PreferenceChoices("主题", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
