@@ -364,6 +364,7 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
             var title = ""
             var link = ""
             var pubDate = ""
+            var description = ""
             var source = "公开 RSS"
             var imageUrl = ""
             while (event != XmlPullParser.END_DOCUMENT) {
@@ -374,12 +375,14 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
                             title = ""
                             link = ""
                             pubDate = ""
+                            description = ""
                             source = "公开 RSS"
                             imageUrl = ""
                         }
                         "title" -> if (inItem) title = parser.nextText().trim()
                         "link" -> if (inItem) link = parser.nextText().trim()
                         "pubDate" -> if (inItem) pubDate = parser.nextText().trim()
+                        "description" -> if (inItem) description = parser.nextText()
                         "source" -> if (inItem) source = parser.nextText().trim()
                         "thumbnail" -> if (inItem) imageUrl = parser.getAttributeValue("http://search.yahoo.com/mrss/", "url") ?: imageUrl
                         "content" -> if (inItem && imageUrl.isBlank()) imageUrl = parser.getAttributeValue("http://search.yahoo.com/mrss/", "url") ?: imageUrl
@@ -388,7 +391,7 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
                     XmlPullParser.END_TAG -> if (parser.name == "item" && inItem) {
                         if (title.isNotBlank() && link.startsWith("http")) {
                             val publishedAt = parsePublishedAt(pubDate)
-                            result.add(Story(title, link, source, pubDate, feed.category, feed.kind, imageUrl, publishedAt))
+                            result.add(Story(title, link, source, pubDate, feed.category, feed.kind, imageUrl.ifBlank { extractThumbnail(description, link) }, publishedAt))
                         }
                         inItem = false
                     }
@@ -410,4 +413,13 @@ private fun parsePublishedAt(value: String): Long {
         catch (_: Exception) { }
     }
     return 0L
+}
+
+private fun extractThumbnail(description: String, link: String): String {
+    val htmlImage = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        .find(description)?.groupValues?.getOrNull(1).orEmpty()
+    if (htmlImage.startsWith("https://") || htmlImage.startsWith("http://")) return htmlImage
+    val videoId = Regex("""(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{11})""")
+        .find(link)?.groupValues?.getOrNull(1)
+    return if (videoId != null) "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" else ""
 }
