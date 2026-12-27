@@ -135,21 +135,27 @@ fun IntelligenceApp() {
     val muted = if (dark) Color(0xFF9AA9BC) else Color(0xFF748198)
 
     suspend fun refresh() {
+        if (loading) return
         loading = true
         error = null
         try {
             val fresh = withContext(Dispatchers.IO) { loadStories(youtubeEnabled, bilibiliEnabled, daysWindow) }
-            if (fresh.isNotEmpty()) {
-                val latest = fresh.distinctBy { it.link }.sortedByDescending { it.publishedAt }.take(120)
+            val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
+            val latest = mergeStoryCache(stories.toList(), fresh, cutoff, 160)
+            if (latest.isNotEmpty()) {
                 stories.clear()
                 stories.addAll(latest)
                 prefs.edit().putString("stories_cache", serializeStories(latest)).apply()
                 val saved = readStories(prefs, "bookmark_story_cache").associateBy { it.link }.toMutableMap()
                 latest.filter { bookmarks.contains(it.link) }.forEach { saved[it.link] = it }
                 prefs.edit().putString("bookmark_story_cache", serializeStories(saved.values.toList())).apply()
-            } else if (stories.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
+                if (fresh.isEmpty()) error = "本次没有获取到新内容，已保留上次缓存。"
+            } else {
+                error = "暂时没有获取到符合时间范围的内容，请稍后刷新。"
+            }
         } catch (e: Exception) {
-            error = "暂时无法连接公开情报源，请检查网络后重试。"
+            error = if (stories.isNotEmpty()) "刷新失败，当前显示的是上次缓存；请检查网络后重试。"
+                else "暂时无法连接公开情报源，请检查网络后重试。"
         } finally { loading = false }
     }
     BackHandler(enabled = section == "设置" || manageHotwords) {
@@ -756,6 +762,18 @@ private fun compareVersions(a: String, b: String): Int {
 }
 
 internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean = publishedAt > 0L && publishedAt >= cutoff
+
+internal fun mergeStoryCache(
+    existing: List<Story>,
+    fresh: List<Story>,
+    cutoff: Long,
+    maxItems: Int = 160
+): List<Story> {
+    val byLink = linkedMapOf<String, Story>()
+    existing.filter { isStoryWithinWindow(it.publishedAt, cutoff) }.forEach { byLink[it.link] = it }
+    fresh.filter { isStoryWithinWindow(it.publishedAt, cutoff) }.forEach { byLink[it.link] = it }
+    return byLink.values.sortedByDescending { it.publishedAt }.take(maxItems)
+}
 
 private fun serializeStories(stories: List<Story>): String {
     val array = org.json.JSONArray()
