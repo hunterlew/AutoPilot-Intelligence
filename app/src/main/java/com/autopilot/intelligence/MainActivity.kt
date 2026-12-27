@@ -554,7 +554,14 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         SearchFeed("电动知士大雨 特斯拉 FSD 版本实测 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("Dirty Tesla Chuck Cook AI DRIVR Whole Mars Catalog FSD test when:14d", "智能驾驶", "行业动态"),
         SearchFeed("自动驾驶 量产 技术进展 安全 产业政策 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("AI model release agent embodied AI robotics when:14d", "AI", "行业动态")
+        SearchFeed("OpenAI GPT model release ChatGPT new model when:14d", "AI", "行业动态"),
+        SearchFeed("Google DeepMind Gemini model release research when:14d", "AI", "行业动态"),
+        SearchFeed("Anthropic Claude model release AI research when:14d", "AI", "行业动态"),
+        SearchFeed("Meta Llama open source model release when:14d", "AI", "行业动态"),
+        SearchFeed("AI agent autonomous agent product launch benchmark when:14d", "AI", "行业动态"),
+        SearchFeed("embodied AI humanoid robot foundation model robotics when:14d", "AI", "行业动态"),
+        SearchFeed("AI chips GPU accelerator computing infrastructure when:14d", "AI", "行业动态"),
+        SearchFeed("multimodal model reasoning coding model benchmark release when:14d", "AI", "行业动态")
     )
     val videoStories = buildList {
         if (includeYouTube) {
@@ -577,28 +584,32 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         }
     }
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
-    return (searches.flatMap { feed -> fetchRss(feed) } + videoStories)
+    return (searches.flatMap { feed -> runCatching { fetchRss(feed) }.getOrDefault(emptyList()) } + videoStories)
         .distinctBy { it.link }
         .filter { it.publishedAt >= cutoff }
         .sortedByDescending { it.publishedAt }
 }
 
 private fun fetchYouTubeVideos(query: String): List<Story> {
-    val encoded = URLEncoder.encode(query, "UTF-8")
-    val address = "https://www.youtube.com/feeds/videos.xml?search_query=$encoded"
+    // YouTube's legacy feeds/videos.xml endpoint does not support search_query.
+    // Use RSSHub's YouTube search route and parse both RSS and Atom responses.
+    val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+    val address = "https://rsshub.app/youtube/search/$encoded"
     return runCatching {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 9000
-            readTimeout = 10000
-            setRequestProperty("User-Agent", "Mozilla/5.0 ZhiJiaIntelligence")
+            connectTimeout = 12000
+            readTimeout = 15000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            setRequestProperty("Accept", "application/atom+xml, application/rss+xml, application/xml, text/xml")
         }
         try {
+            if (connection.responseCode !in 200..299) return@runCatching emptyList()
             connection.inputStream.use { stream ->
                 val parser = Xml.newPullParser()
                 parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
                 parser.setInput(stream, "UTF-8")
                 val result = mutableListOf<Story>()
-                var inEntry = false
+                var inItem = false
                 var title = ""
                 var link = ""
                 var published = ""
@@ -607,34 +618,42 @@ private fun fetchYouTubeVideos(query: String): List<Story> {
                 var event = parser.eventType
                 while (event != XmlPullParser.END_DOCUMENT) {
                     when (event) {
-                        XmlPullParser.START_TAG -> when (parser.name) {
-                            "entry" -> {
-                                inEntry = true
-                                title = ""
-                                link = ""
-                                published = ""
-                                author = "YouTube"
-                                thumbnail = ""
-                            }
-                            "title" -> if (inEntry && title.isBlank()) title = parser.nextText().trim()
-                            "link" -> if (inEntry && (parser.getAttributeValue(null, "rel") == "alternate" || link.isBlank())) {
-                                link = parser.getAttributeValue(null, "href").orEmpty()
-                            }
-                            "published" -> if (inEntry) published = parser.nextText().trim()
-                            "name" -> if (inEntry && author == "YouTube") author = parser.nextText().trim()
-                            "thumbnail" -> if (inEntry && thumbnail.isBlank()) {
-                                thumbnail = parser.getAttributeValue(null, "url").orEmpty()
+                        XmlPullParser.START_TAG -> {
+                            val tag = parser.name.lowercase(Locale.ROOT)
+                            when (tag) {
+                                "item", "entry" -> {
+                                    inItem = true
+                                    title = ""; link = ""; published = ""; author = "YouTube"; thumbnail = ""
+                                }
+                                "title" -> if (inItem && title.isBlank()) title = parser.nextText().trim()
+                                "link" -> if (inItem) {
+                                    val href = parser.getAttributeValue(null, "href")
+                                    val rel = parser.getAttributeValue(null, "rel")
+                                    if (!href.isNullOrBlank() && (rel == null || rel == "alternate" || link.isBlank())) link = href
+                                    else if (href.isNullOrBlank() && link.isBlank()) link = parser.nextText().trim()
+                                }
+                                "published", "pubdate", "updated" -> if (inItem && published.isBlank()) published = parser.nextText().trim()
+                                "name", "author" -> if (inItem && author == "YouTube") {
+                                    if (tag == "author") author = "YouTube 搜索"
+                                    else author = parser.nextText().trim()
+                                }
+                                "thumbnail", "content" -> if (inItem && thumbnail.isBlank()) {
+                                    thumbnail = parser.getAttributeValue(null, "url")
+                                        ?: parser.getAttributeValue("http://search.yahoo.com/mrss/", "url").orEmpty()
+                                }
+                                "enclosure" -> if (inItem && thumbnail.isBlank()) thumbnail = parser.getAttributeValue(null, "url").orEmpty()
                             }
                         }
-                        XmlPullParser.END_TAG -> if (parser.name == "entry" && inEntry) {
+                        XmlPullParser.END_TAG -> if ((parser.name.equals("item", true) || parser.name.equals("entry", true)) && inItem) {
                             val videoId = Regex("""(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/shorts/)([A-Za-z0-9_-]{11})""")
                                 .find(link)?.groupValues?.getOrNull(1)
                             val image = thumbnail.ifBlank { videoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }.orEmpty() }
-                            val timestamp = runCatching { Instant.parse(published).toEpochMilli() }.getOrDefault(0L)
-                            if (title.isNotBlank() && link.startsWith("http")) {
+                            val timestamp = parsePublishedAt(published).takeIf { it > 0L }
+                                ?: runCatching { Instant.parse(published).toEpochMilli() }.getOrDefault(0L)
+                            if (title.isNotBlank() && link.startsWith("http") && (link.contains("youtube.com") || link.contains("youtu.be"))) {
                                 result.add(Story(title, link, "YouTube · $author", published, "智能驾驶", "实测视频", image, timestamp))
                             }
-                            inEntry = false
+                            inItem = false
                         }
                     }
                     event = parser.next()
