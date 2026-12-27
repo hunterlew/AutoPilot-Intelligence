@@ -127,6 +127,11 @@ fun IntelligenceApp() {
     LaunchedEffect(Unit) { refresh() }
 
     val visible = stories.filter { story ->
+        val matchesFocus = when {
+            story.title.contains("Tesla", true) || story.title.contains("特斯拉", true) || story.source.contains("Tesla", true) -> focusTesla
+            story.category == "AI" -> focusAI
+            else -> focusChina || section == "收藏"
+        }
         val matchesSection = when (section) {
             "版本更新" -> story.kind == "版本更新"
             "实测视频" -> story.kind == "实测视频"
@@ -135,7 +140,7 @@ fun IntelligenceApp() {
             "收藏" -> bookmarks.contains(story.link)
             else -> true
         }
-        matchesSection && (query.isBlank() ||
+        matchesSection && matchesFocus && (query.isBlank() ||
             story.title.contains(query, ignoreCase = true) ||
             story.source.contains(query, ignoreCase = true))
     }.sortedByDescending { it.publishedAt }
