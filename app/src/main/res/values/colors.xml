@@ -1,1 +1,3 @@
-<resources><color name="launcher_background">#FFF3F6F5</color></resources>
+<resources>
+    <color name="launcher_background">#FFF3F6F5</color>
+</resources>
