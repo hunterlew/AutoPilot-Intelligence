@@ -108,6 +108,22 @@ class FeedParsingTest {
     }
 
     @Test
+    fun clustersOnlyMatchingOtaEventCoverage() {
+        val stories = listOf(
+            Story("比亚迪天神之眼城区领航 OTA 推送", "https://x/byd1", "媒体甲", "", "智能驾驶", "版本更新", "", 30L),
+            Story("比亚迪城区 NOA 新版本更新", "https://x/byd2", "媒体乙", "", "智能驾驶", "版本更新", "", 20L),
+            Story("比亚迪高速领航 OTA 升级", "https://x/byd3", "媒体丙", "", "智能驾驶", "版本更新", "", 10L),
+            Story("华为 ADS 城区领航 OTA 推送", "https://x/hw1", "媒体丁", "", "智能驾驶", "版本更新", "", 5L)
+        )
+        val clustered = clusterRelatedEvents(stories)
+        assertEquals(3, clustered.size)
+        val bydUrban = clustered.first { it.title.contains("比亚迪") && it.title.contains("城区") }
+        assertEquals(2, bydUrban.relatedCount)
+        assertTrue(bydUrban.source.contains("媒体甲"))
+        assertTrue(bydUrban.source.contains("媒体乙"))
+    }
+
+    @Test
     fun videoRelevancePrioritizesDrivingDemonstrationsAcrossBrands() {
         assertTrue(isRelevantVideo("华为 ADS 城区智驾道路实测"))
         assertTrue(isRelevantVideo("Momenta 城市 NOA 挑战赛"))
