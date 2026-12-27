@@ -164,12 +164,7 @@ fun IntelligenceApp() {
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
-                            Text("智驾情报", fontWeight = FontWeight.Black, color = Color.White)
-                            Text("AUTONOMY INTELLIGENCE  /  DAILY BRIEF",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text("智驾情报", fontWeight = FontWeight.SemiBold, color = foreground)
                     },
                     actions = {
                         Text(if (section == "设置") "完成" else "设置",
@@ -486,6 +481,12 @@ private fun fetchLatestRelease(currentVersion: String): ReleaseInfo {
             setRequestProperty("User-Agent", "ZhiJiaIntelligence-Android")
         }
         try {
+            if (connection.responseCode == 404) {
+                return ReleaseInfo("", "", "", "暂未发布正式更新")
+            }
+            if (connection.responseCode !in 200..299) {
+                return ReleaseInfo("", "", "", "更新服务暂不可用，请稍后重试")
+            }
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val json = JSONObject(body)
             val tag = json.optString("tag_name").removePrefix("v")
