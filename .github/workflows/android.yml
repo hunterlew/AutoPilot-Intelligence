@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'release/1.9.1.95' ]
     tags: [ 'v*' ]
   workflow_dispatch:
 
@@ -35,6 +35,8 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             APP_VERSION="${GITHUB_REF_NAME#v}"
+          elif [[ "$GITHUB_REF" == "refs/heads/release/1.9.1.95" ]]; then
+            APP_VERSION="1.9.1.95"
           else
             APP_VERSION="1.9.1.${GITHUB_RUN_NUMBER}"
           fi
@@ -80,4 +82,18 @@ jobs:
         with:
           name: 智驾情报 ${{ github.ref_name }}
           generate_release_notes: true
+          files: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish 1.x final stable Release
+        if: github.ref == 'refs/heads/release/1.9.1.95'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.9.1.95
+          target_commitish: ${{ github.sha }}
+          name: 智驾情报 v1.9.1.95｜1.x 最终正式版
+          body: |
+            智驾情报 1.x 系列最终正式版。
+
+            这是 1.x 系列的收官版本。后续 2.0.0 将通过独立内测渠道持续验证，稳定版更新仍以正式 Release 为准。
+          prerelease: false
+          make_latest: true
           files: app/build/outputs/apk/debug/app-debug.apk
