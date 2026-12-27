@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: android-apk-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -17,6 +17,7 @@ jobs:
   build:
     name: Build signed Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,8 +35,10 @@ jobs:
           mkdir -p signing
           base64 -d signing/debug.keystore.b64 > signing/debug.keystore
       - name: Run unit tests and Android lint
-        run: gradle testDebugUnitTest lintDebug --no-daemon
+        timeout-minutes: 12
+        run: gradle testDebugUnitTest lintDebug --no-daemon --console=plain --max-workers=2 --stacktrace
       - name: Build APK
+        timeout-minutes: 12
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             APP_VERSION="${GITHUB_REF_NAME#v}"
@@ -44,7 +47,7 @@ jobs:
           else
             APP_VERSION="1.9.1.${GITHUB_RUN_NUMBER}"
           fi
-          gradle assembleDebug --no-daemon -PbuildNumber="$GITHUB_RUN_NUMBER" -PappVersion="$APP_VERSION"
+          gradle assembleDebug --no-daemon --console=plain --max-workers=2 --stacktrace -PbuildNumber="$GITHUB_RUN_NUMBER" -PappVersion="$APP_VERSION"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
