@@ -159,4 +159,32 @@ class FeedParsingTest {
         assertTrue(isStoryWithinWindow(101L, 100L))
     }
 
+    @Test
+    fun cacheMergeKeepsUnfailedCategoriesAndPrefersFreshDuplicates() {
+        val existing = listOf(
+            Story("旧版智驾 OTA", "https://x/ota", "媒体甲", "", "智能驾驶", "版本更新", "", 120L),
+            Story("旧 AI 模型", "https://x/ai", "媒体乙", "", "AI", "模型发布", "", 110L),
+            Story("未知日期旧条目", "https://x/unknown", "媒体丙", "", "AI", "模型发布", "", 0L),
+            Story("过期条目", "https://x/expired", "媒体丁", "", "AI", "模型发布", "", 50L)
+        )
+        val fresh = listOf(
+            Story("新版智驾 OTA", "https://x/ota", "官方", "", "智能驾驶", "版本更新", "", 130L),
+            Story("新视频", "https://x/video", "B站", "", "智能驾驶", "实测视频", "", 125L)
+        )
+        val merged = mergeStoryCache(existing, fresh, cutoff = 100L)
+        assertEquals(3, merged.size)
+        assertEquals("新版智驾 OTA", merged.first { it.link == "https://x/ota" }.title)
+        assertTrue(merged.any { it.link == "https://x/ai" })
+        assertTrue(merged.any { it.link == "https://x/video" })
+        assertTrue(merged.none { it.link == "https://x/unknown" || it.link == "https://x/expired" })
+    }
+
+    @Test
+    fun cacheMergeHonorsMaximumItemLimit() {
+        val stories = (1..5).map { index ->
+            Story("条目 $index", "https://x/$index", "媒体", "", "AI", "模型发布", "", index.toLong())
+        }
+        assertEquals(2, mergeStoryCache(emptyList(), stories, cutoff = 1L, maxItems = 2).size)
+    }
+
 }
