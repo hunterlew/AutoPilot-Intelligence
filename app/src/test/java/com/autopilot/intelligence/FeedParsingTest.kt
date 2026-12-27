@@ -124,6 +124,25 @@ class FeedParsingTest {
     }
 
     @Test
+    fun clustersDuplicateAiCoverageButKeepsDifferentModelVersions() {
+        val stories = listOf(
+            Story("OpenAI 发布 GPT-5.2 新模型", "https://x/ai1", "媒体甲", "", "AI", "模型发布", "", 30L),
+            Story("GPT-5.2 正式发布，OpenAI 更新模型能力", "https://x/ai2", "媒体乙", "", "AI", "模型发布", "", 20L),
+            Story("OpenAI 发布 GPT-5.3 新模型", "https://x/ai3", "媒体丙", "", "AI", "模型发布", "", 10L),
+            Story("Google Gemini 3 模型更新", "https://x/ai4", "媒体丁", "", "AI", "模型发布", "", 5L)
+        )
+        val clustered = clusterAiStories(stories)
+        assertEquals(3, clustered.size)
+        val gpt52 = clustered.first { it.title.contains("5.2") || it.source.contains("媒体甲") }
+        assertEquals(2, gpt52.relatedCount)
+    }
+
+    @Test
+    fun aiEventMatcherDoesNotMergeDifferentModelFamilies() {
+        assertTrue(!aiTitlesDescribeSameEvent("OpenAI 发布 GPT-5.2", "Google 发布 Gemini 3"))
+    }
+
+    @Test
     fun videoRelevancePrioritizesDrivingDemonstrationsAcrossBrands() {
         assertTrue(isRelevantVideo("华为 ADS 城区智驾道路实测"))
         assertTrue(isRelevantVideo("Momenta 城市 NOA 挑战赛"))
