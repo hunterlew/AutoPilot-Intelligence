@@ -549,41 +549,31 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         SearchFeed("FSD Tesla software update OTA version when:7d", "智能驾驶", "版本更新"),
         SearchFeed("华为 ADS 乾崑智驾 OTA 小鹏 XNGP 理想 AD Max 蔚来 NOP 版本更新 when:14d", "智能驾驶", "版本更新"),
         SearchFeed("智能驾驶 辅助驾驶 OTA 推送 新版本 版本号 when:14d", "智能驾驶", "版本更新"),
-        SearchFeed("Alex智能车研究所 智驾纽北 智驾评测 实测 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("智驾先生 智能车工作室 懂车帝 智驾横评 实测 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("大家车言论 E电园 汽车之家 智驾评测 辅助驾驶 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("陈震 电动知士大雨 小特叔叔 特斯拉 FSD 实测 when:14d", "智能驾驶", "行业动态"),
-        SearchFeed("小冯在天津 王船船 特斯拉 FSD 车主实测 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("Alex智能车研究所 智驾纽北 辅助驾驶系统实测 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("智驾先生 城市NOA 高速NOA 辅助驾驶实测 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("电动知士大雨 特斯拉 FSD 版本实测 when:14d", "智能驾驶", "行业动态"),
+        SearchFeed("Dirty Tesla Chuck Cook AI DRIVR Whole Mars Catalog FSD test when:14d", "智能驾驶", "行业动态"),
         SearchFeed("自动驾驶 量产 技术进展 安全 产业政策 when:14d", "智能驾驶", "行业动态"),
         SearchFeed("AI model release agent embodied AI robotics when:14d", "AI", "行业动态")
     )
     val videoStories = buildList {
         if (includeYouTube) {
+            addAll(fetchYouTubeVideos("Dirty Tesla FSD software update test"))
+            addAll(fetchYouTubeVideos("Chuck Cook Tesla FSD version test drive"))
+            addAll(fetchYouTubeVideos("AI DRIVR Tesla FSD real world test"))
+            addAll(fetchYouTubeVideos("Whole Mars Catalog FSD testing"))
             addAll(fetchYouTubeVideos("Tesla FSD latest software update real world test"))
-            addAll(fetchYouTubeVideos("Tesla FSD owner drive review"))
-            addAll(fetchYouTubeVideos("Waymo robotaxi latest ride autonomous driving test"))
+            addAll(fetchYouTubeVideos("Waymo robotaxi autonomous driving test"))
             addAll(fetchYouTubeVideos("Huawei ADS intelligent driving road test"))
             addAll(fetchYouTubeVideos("China NOA autonomous driving road test"))
-            addAll(fetchYouTubeVideos("Chinese intelligent driving road test review"))
         }
         if (includeBilibili) {
             addAll(fetchBilibiliVideos("智驾 实测"))
             addAll(fetchBilibiliVideos("华为 ADS 城区 NCA 实测"))
             addAll(fetchBilibiliVideos("特斯拉 FSD 实测"))
-            addAll(fetchBilibiliVideos("智驾纽北 Alex智能车研究所"))
-            addAll(fetchBilibiliVideos("智驾先生 城区智驾实测"))
-            addAll(fetchBilibiliVideos("汽车之家 智能车工作室 智驾"))
-            addAll(fetchBilibiliVideos("大家车言论 智驾横评"))
-            addAll(fetchBilibiliVideos("懂车帝 智驾实测 横评"))
-            addAll(fetchBilibiliVideos("E电园 智驾评测"))
-            addAll(fetchBilibiliVideos("麻薯说车 辅助驾驶实测"))
-            addAll(fetchBilibiliVideos("陈震 特斯拉 FSD 实测"))
-            addAll(fetchBilibiliVideos("电动知士大雨 特斯拉 FSD"))
-            addAll(fetchBilibiliVideos("小特叔叔 特斯拉 FSD"))
-            addAll(fetchBilibiliVideos("小冯在天津 FSD在路上"))
-            addAll(fetchBilibiliVideos("特斯拉那点事 FSD"))
-            addAll(fetchBilibiliVideos("王船船 特斯拉 FSD"))
-            addAll(fetchBilibiliVideos("智能车研究所 特斯拉 FSD"))
+            addAll(fetchBilibiliVideos("Alex智能车研究所 智驾实测"))
+            addAll(fetchBilibiliVideos("智驾先生 城区NOA 实测"))
+            addAll(fetchBilibiliVideos("电动知士大雨 特斯拉 FSD 实测"))
         }
     }
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
