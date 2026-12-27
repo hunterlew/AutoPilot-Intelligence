@@ -3,14 +3,15 @@ name: Android APK
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build signed Android APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -24,16 +25,23 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Restore stable debug signing key
+      - name: Restore stable signing key
         run: |
           mkdir -p signing
           base64 -d signing/debug.keystore.b64 > signing/debug.keystore
       - name: Build APK
         run: gradle assembleDebug --no-daemon
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZhiJia-QingBao-debug
+          name: ZhiJia-QingBao-${{ github.ref_name }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 智驾情报 ${{ github.ref_name }}
+          generate_release_notes: true
+          files: app/build/outputs/apk/debug/app-debug.apk
