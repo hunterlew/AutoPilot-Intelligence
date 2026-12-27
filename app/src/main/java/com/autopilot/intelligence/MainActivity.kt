@@ -889,11 +889,17 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         })
     }
 
-    // AI discovery has its own independent search budget and cannot be crowded out by auto news.
-    val aiStories = collectFeedTasks(aiTasks, 15)
-    val news = collectFeedTasks(newsTasks, 12)
-    val videos = collectFeedTasks(videoTasks, 14)
+    // Run all three discovery pipelines concurrently: separate budgets without adding 40s serial latency.
+    val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
+    val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 15) }
+    val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 12) }
+    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 14) }
+    val aiStories = runCatching { aiFuture.get(16, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val news = runCatching { newsFuture.get(13, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val videos = runCatching { videoFuture.get(15, java.util.concurrent.TimeUnit.SECONDS) }
+        .getOrDefault(emptyList())
         .map { it.copy(category = "智能驾驶", kind = "实测视频") }
+    pipelineExecutor.shutdownNow()
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
     // Keep editorial stories and original demonstration videos in their own tabs.
     val distinctNews = news.distinctBy { it.link }
