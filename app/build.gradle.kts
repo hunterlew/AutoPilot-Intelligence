@@ -7,15 +7,13 @@ plugins {
 android {
     namespace = "com.autopilot.intelligence"
     compileSdk = 35
-
     defaultConfig {
         applicationId = "com.autopilot.intelligence"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.8.0"
+        versionCode = 11
+        versionName = "1.8.1"
     }
-
     signingConfigs {
         create("stableDebug") {
             storeFile = file("$rootDir/signing/debug.keystore")
@@ -24,22 +22,14 @@ android {
             keyPassword = "ZhiJiaDebug2026!"
         }
     }
-
-    buildTypes {
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("stableDebug")
-        }
-    }
-
+    buildTypes { getByName("debug") { signingConfig = signingConfigs.getByName("stableDebug") } }
     buildFeatures { compose = true }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
 }
-
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("io.coil-kt:coil-compose:2.7.0")
