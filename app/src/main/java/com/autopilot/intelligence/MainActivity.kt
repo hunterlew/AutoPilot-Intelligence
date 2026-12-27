@@ -924,12 +924,12 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
 
     // Run all three discovery pipelines concurrently: separate budgets without adding 40s serial latency.
     val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
-    val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 15) }
-    val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 12) }
-    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 22) }
-    val aiStories = runCatching { aiFuture.get(16, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val news = runCatching { newsFuture.get(13, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val videos = runCatching { videoFuture.get(23, java.util.concurrent.TimeUnit.SECONDS) }
+    val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 10) }
+    val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 9) }
+    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 14) }
+    val aiStories = runCatching { aiFuture.get(11, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val news = runCatching { newsFuture.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val videos = runCatching { videoFuture.get(15, java.util.concurrent.TimeUnit.SECONDS) }
         .getOrDefault(emptyList())
         .map { it.copy(category = "智能驾驶", kind = "实测视频") }
     pipelineExecutor.shutdownNow()
@@ -992,8 +992,8 @@ private fun fetchYouTubeVideos(query: String): List<Story> {
     val address = "https://rsshub.app/youtube/search/$encoded"
     return runCatching {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 4500
-            readTimeout = 5500
+            connectTimeout = 3000
+            readTimeout = 4000
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Accept", "application/atom+xml, application/rss+xml, application/xml, text/xml")
         }
@@ -1066,8 +1066,8 @@ private fun fetchBilibiliVideos(query: String): List<Story> {
     val address = "https://api.bilibili.com/x/web-interface/search/type?search_type=video&order=pubdate&keyword=$encoded&page=1"
     return runCatching {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 4500
-            readTimeout = 6000
+            connectTimeout = 3000
+            readTimeout = 4500
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Referer", "https://www.bilibili.com/")
         }
