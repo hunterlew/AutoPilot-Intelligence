@@ -47,7 +47,7 @@
 ## 下载与安装
 
 - 当前正式版本：**v1.8.2**
-- 正式版发布入口：[GitHub Releases](https://github.com/hunterlew/AutoPilot-Intelligence/releases)。正式 Release 附件发布后，可在此下载 APK。
+- **正式 APK 下载**：[GitHub Releases 最新版本](https://github.com/hunterlew/AutoPilot-Intelligence/releases/latest)。发布版本会自动附带 APK，可直接下载；应用内「设置 - 关于 - 检查更新」也会读取该公开 Release。
 - 当前 CI 构建产物可在 GitHub Actions 对应工作流的 Artifacts 中获取；该临时产物有保留期限，不等同于长期正式发行附件。
 - 安装前请确认下载来源为本项目的 GitHub 仓库。若系统提示安装风险，请核对文件来源后再决定是否继续。
 
@@ -81,7 +81,7 @@ gradle assembleDebug
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-项目已配置 GitHub Actions：向 `main` 分支推送代码或手动触发工作流后，会执行 Android Debug 构建并上传 APK Artifact。Artifact 是 CI 构建产物；正式版本请以 Releases 页面发布的安装包为准。
+项目已配置 GitHub Actions：向 `main` 推送或手动触发会构建并上传临时 Artifact；推送 `v*` 格式的版本标签（例如 `v1.8.3`）会自动构建 APK 并创建 GitHub Release，将 APK 作为长期发布附件。
 
 ## 隐私与权限
 
