@@ -264,7 +264,7 @@ fun IntelligenceApp() {
                                 else -> "已收藏的情报"
                             }, color = muted, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (section != "收藏") Surface(
+                        Surface(
                             color = panel, shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.clickable { section = "设置" }
                         ) { Text("⚙", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
