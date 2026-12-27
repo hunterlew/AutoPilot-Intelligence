@@ -592,8 +592,8 @@ private fun fetchLatestRelease(currentVersion: String, channel: String): Release
     return runCatching {
         val connection = (URL(if (channel == "beta") "https://api.github.com/repos/hunterlew/AutoPilot-Intelligence/releases/tags/beta-latest" else "https://api.github.com/repos/hunterlew/AutoPilot-Intelligence/releases/latest")
             .openConnection() as HttpURLConnection).apply {
-            connectTimeout = 9000
-            readTimeout = 10000
+            connectTimeout = 4500
+            readTimeout = 5500
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "ZhiJiaIntelligence-Android")
         }
@@ -698,31 +698,41 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     searches.forEach { feed ->
         tasks.add(java.util.concurrent.Callable { runCatching { fetchRss(feed, daysWindow) }.getOrDefault(emptyList()) })
     }
-    tasks.add(java.util.concurrent.Callable {
-        runCatching { fetchRssUrl("https://36kr.com/feed", "36氪", "智能驾驶", "行业动态")
-            .filter { isRelevantChinaTech(it.title) } }.getOrDefault(emptyList())
-    })
+    // 国内一手媒体与汽车垂直媒体 RSS。单源失败不影响其他来源。
+    listOf(
+        Triple("https://36kr.com/feed", "36氪", "all"),
+        Triple("https://36kr.com/feed-newsflash", "36氪快讯", "all"),
+        Triple("https://www.ithome.com/rss/", "IT之家", "all"),
+        Triple("https://www.tmtpost.com/rss", "钛媒体", "all"),
+        Triple("https://www.huxiu.com/rss/0.xml", "虎嗅", "all"),
+        Triple("https://www.ifanr.com/feed", "爱范儿", "all")
+    ).forEach { (address, sourceName, _) ->
+        tasks.add(java.util.concurrent.Callable {
+            runCatching {
+                fetchRssUrl(address, sourceName, "智能驾驶", "行业动态")
+                    .filter { isRelevantChinaTech(it.title) }
+            }.getOrDefault(emptyList())
+        })
+    }
     if (includeYouTube) {
         listOf("华为 ADS 城区智驾实测", "小鹏 XNGP 城市 NOA 实测",
             "理想 AD Max 城区 NOA 实测", "卓驭 智驾 实测",
-            "Momenta 城市 NOA 实测", "特斯拉 FSD 中国 实测",
-            "Waymo robotaxi autonomous driving test").forEach { query ->
+            "特斯拉 FSD 中国 实测").forEach { query ->
             tasks.add(java.util.concurrent.Callable { runCatching { fetchYouTubeVideos(query) }.getOrDefault(emptyList()) })
         }
     }
     if (includeBilibili) {
-        listOf("智驾 实测", "华为 ADS 城区 NCA 实测", "小鹏 XNGP 实测",
-            "理想 AD Max 实测", "卓驭 智驾 实测", "Momenta 智驾 实测",
-            "特斯拉 FSD 实测", "Robotaxi 自动驾驶 实测").forEach { query ->
+        listOf("华为 ADS 城区实测", "小鹏 XNGP 实测", "理想 AD Max 实测",
+            "卓驭 智驾实测", "特斯拉 FSD 实测").forEach { query ->
             tasks.add(java.util.concurrent.Callable { runCatching { fetchBilibiliVideos(query) }.getOrDefault(emptyList()) })
         }
     }
-    val executor = java.util.concurrent.Executors.newFixedThreadPool(12)
+    val executor = java.util.concurrent.Executors.newFixedThreadPool(16)
     val completion = java.util.concurrent.ExecutorCompletionService<List<Story>>(executor)
     val fetched = mutableListOf<Story>()
     try {
         tasks.forEach { completion.submit(it) }
-        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(14)
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(12)
         repeat(tasks.size) {
             val remaining = deadline - System.nanoTime()
             if (remaining <= 0L) return@repeat
@@ -744,8 +754,8 @@ private fun fetchYouTubeVideos(query: String): List<Story> {
     val address = "https://rsshub.app/youtube/search/$encoded"
     return runCatching {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12000
-            readTimeout = 15000
+            connectTimeout = 4500
+            readTimeout = 5500
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Accept", "application/atom+xml, application/rss+xml, application/xml, text/xml")
         }
@@ -859,8 +869,8 @@ private fun fetchRss(feed: SearchFeed, daysWindow: Int): List<Story> {
     val encoded = URLEncoder.encode("${feed.term} when:${daysWindow}d", "UTF-8")
     val address = "https://news.google.com/rss/search?q=$encoded&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
     val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 10000
-        readTimeout = 12000
+        connectTimeout = 4500
+        readTimeout = 5500
         setRequestProperty("User-Agent", "ZhiJiaIntelligence/1.1 (Android RSS reader)")
     }
     try {
@@ -948,7 +958,7 @@ private fun fetchRssUrl(address: String, sourceName: String, category: String, k
                     XmlPullParser.END_TAG -> if ((parser.name.equals("item", true) || parser.name.equals("entry", true)) && inItem) {
                         if (title.isNotBlank() && link.startsWith("http")) {
                             val time = parsePublishedAt(published)
-                            result.add(Story(title, link, sourceName, published, category, kind, extractThumbnail(description, link), time))
+                            result.add(Story(title, link, sourceName, published, inferCategory(title, category), kind, extractThumbnail(description, link), time))
                         }
                         inItem = false
                     }
@@ -960,14 +970,34 @@ private fun fetchRssUrl(address: String, sourceName: String, category: String, k
     } finally { connection.disconnect() }
 }
 
-private fun isRelevantChinaTech(title: String): Boolean {
-    val terms = listOf("智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "NOA", "Robotaxi", "车载", "大模型", "人工智能", "AI", "机器人", "端到端", "VLA", "车企")
-    return terms.any { title.contains(it, ignoreCase = true) }
+internal fun isRelevantChinaTech(title: String): Boolean {
+    val terms = listOf(
+        "智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "智能汽车", "智能网联",
+        "NOA", "Robotaxi", "ADAS", "车载芯片", "汽车智能化", "端到端", "VLA",
+        "大模型", "人工智能", "机器人", "车企", "DeepSeek", "Qwen", "通义",
+        "Kimi", "智谱", "MiniMax", "ChatGPT", "GPT", "LLM", "AI Agent"
+    )
+    return terms.any { title.contains(it, ignoreCase = true) } ||
+        Regex("""\\bAI\\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)
+}
+
+private fun inferCategory(title: String, fallback: String): String {
+    val drivingTerms = listOf("智驾", "自动驾驶", "辅助驾驶", "智能驾驶", "智能网联", "NOA", "Robotaxi", "ADAS", "车载", "汽车智能化", "VLA")
+    if (drivingTerms.any { title.contains(it, ignoreCase = true) }) return "智能驾驶"
+    val aiTerms = listOf("大模型", "人工智能", "DeepSeek", "Qwen", "通义", "Kimi", "智谱", "MiniMax", "ChatGPT", "GPT", "LLM", "AI Agent", "机器人")
+    return if (aiTerms.any { title.contains(it, ignoreCase = true) } ||
+        Regex("""\\bAI\\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)) "AI" else fallback
 }
 
 internal fun parsePublishedAt(value: String): Long {
     if (value.isBlank()) return 0L
-    val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss z", "EEE, d MMM yyyy HH:mm:ss Z")
+    runCatching { return Instant.parse(value).toEpochMilli() }
+    runCatching { return java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }
+    val patterns = listOf(
+        "EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss z",
+        "EEE, d MMM yyyy HH:mm:ss Z", "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd'T'HH:mm:ss"
+    )
     for (pattern in patterns) {
         try { return SimpleDateFormat(pattern, Locale.US).parse(value)?.time ?: continue }
         catch (_: Exception) { }

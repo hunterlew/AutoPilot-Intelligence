@@ -12,9 +12,22 @@ class FeedParsingTest {
     }
 
     @Test
+    fun parsesIso8601DateWithUtcOffset() {
+        val actual = parsePublishedAt("2026-12-27T10:30:00+08:00")
+        assertTrue("Expected ISO-8601 date to parse", actual > 0L)
+    }
+
+    @Test
     fun rejectsBlankOrMalformedDate() {
         assertEquals(0L, parsePublishedAt(""))
         assertEquals(0L, parsePublishedAt("not-a-date"))
+    }
+
+    @Test
+    fun identifiesDomesticSmartDrivingAndAiTopics() {
+        assertTrue(isRelevantChinaTech("小鹏 XOS 6.4.0 智驾 OTA 推送"))
+        assertTrue(isRelevantChinaTech("DeepSeek 发布新一代大模型"))
+        assertTrue(!isRelevantChinaTech("普通消费电子产品促销"))
     }
 
     @Test
