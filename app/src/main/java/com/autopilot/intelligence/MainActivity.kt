@@ -1368,12 +1368,12 @@ internal fun isRelevantDriving(title: String): Boolean {
 
 internal fun isRelevantDrivingVideo(title: String): Boolean {
     val drivingTerms = listOf(
-        "智驾", "智能驾驶", "自动驾驶", "辅助驾驶", "城区NOA", "城市NOA", "高速NOA",
+        "智驾", "智能驾驶", "自动驾驶", "辅助驾驶", "NOA", "城区领航", "城市领航", "高速领航",
         "ADS", "乾崑", "XNGP", "NOP+", "天神之眼", "HAD", "NZP", "FSD",
         "Robotaxi", "Momenta", "卓驭", "元戎启行", "地平线", "轻舟智航", "Waymo", "萝卜快跑"
     )
     val evidenceTerms = listOf(
-        "实测", "测试", "道路", "路测", "挑战", "比赛", "竞赛", "横评", "对比",
+        "实测", "实拍", "第一视角", "行车记录", "测试", "道路", "路测", "挑战", "比赛", "竞赛", "横评", "对比",
         "体验", "演示", "复杂路况", "无保护", "接管", "避障", "泊车", "领航", "通勤"
     )
     return drivingTerms.any { title.contains(it, ignoreCase = true) } &&
