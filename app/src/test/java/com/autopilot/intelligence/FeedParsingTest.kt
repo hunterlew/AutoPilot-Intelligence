@@ -151,4 +151,12 @@ class FeedParsingTest {
         assertTrue(!isRelevantVideo("普通 SUV 外观内饰静态体验"))
     }
 
+    @Test
+    fun excludesUnknownAndOutOfWindowDatesFromRecentResults() {
+        assertTrue(!isStoryWithinWindow(0L, 100L))
+        assertTrue(!isStoryWithinWindow(99L, 100L))
+        assertTrue(isStoryWithinWindow(100L, 100L))
+        assertTrue(isStoryWithinWindow(101L, 100L))
+    }
+
 }
