@@ -71,6 +71,29 @@ class FeedParsingTest {
     }
 
     @Test
+    fun videoFeedRequiresDrivingContextAndTestEvidence() {
+        assertTrue(isRelevantDrivingVideo("华为 ADS 城区道路智驾实测"))
+        assertTrue(isRelevantDrivingVideo("小鹏 XNGP 复杂路况挑战"))
+        assertTrue(!isRelevantDrivingVideo("特斯拉新车发布会完整回顾"))
+        assertTrue(!isRelevantDrivingVideo("普通汽车试驾体验"))
+    }
+
+    @Test
+    fun videoCoverageBucketsDifferentVendorsAndInterleavesResults() {
+        val stories = listOf(
+            Story("特斯拉 FSD 城区道路实测 1", "https://x/1", "B站", "", "智能驾驶", "实测视频", "", 5L),
+            Story("特斯拉 FSD 城区道路实测 2", "https://x/2", "B站", "", "智能驾驶", "实测视频", "", 4L),
+            Story("华为 ADS 城区道路实测", "https://x/3", "B站", "", "智能驾驶", "实测视频", "", 3L),
+            Story("Momenta 城区智驾实测", "https://x/4", "YouTube", "", "智能驾驶", "实测视频", "", 2L)
+        )
+        val balanced = balanceVideoCoverage(stories)
+        assertEquals("特斯拉 FSD 城区道路实测 1", balanced[0].title)
+        assertTrue(balanced.take(3).any { it.title.contains("华为") })
+        assertTrue(balanced.take(3).any { it.title.contains("Momenta") })
+        assertEquals("Momenta", videoVendorBucket("Momenta 城区智驾实测"))
+    }
+
+    @Test
     fun aiFeedIncludesMajorModelsAndEmbodiedAiWithoutDrivingContext() {
         assertTrue(isRelevantAi("OpenAI 发布 ChatGPT 新模型"))
         assertTrue(isRelevantAi("Google Gemini 推出模型更新"))
