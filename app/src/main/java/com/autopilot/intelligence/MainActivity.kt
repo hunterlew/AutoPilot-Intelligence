@@ -1247,6 +1247,8 @@ internal fun isRelevantAi(title: String): Boolean {
     )
     val practicalSignal = listOf(
         "发布", "推出", "更新", "升级", "版本", "api", "benchmark", "基准",
+        "release", "introducing", "launch", "new", "model", "preview", "available",
+        "workflow", "hands-on", "use case", "how to", "review", "test",
         "评测", "实测", "对比", "体验", "教程", "工作流", "实战", "案例",
         "怎么用", "使用", "效率", "coding", "agent", "智能体", "工具调用",
         "mcp", "代码", "编程", "图像", "视频", "语音", "推理", "开源", "论文"
