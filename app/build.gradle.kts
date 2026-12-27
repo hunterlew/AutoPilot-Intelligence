@@ -16,6 +16,21 @@ android {
         versionName = "1.1.0"
     }
 
+    signingConfigs {
+        create("stableDebug") {
+            storeFile = file("$rootDir/signing/debug.keystore")
+            storePassword = "ZhiJiaDebug2026!"
+            keyAlias = "zhijia-debug"
+            keyPassword = "ZhiJiaDebug2026!"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("stableDebug")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
@@ -31,6 +46,7 @@ android {
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
