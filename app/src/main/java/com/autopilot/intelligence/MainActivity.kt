@@ -348,6 +348,7 @@ private fun fetchRss(feed: SearchFeed): List<Story> {
     try {
         connection.inputStream.use { stream ->
             val parser = Xml.newPullParser()
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             parser.setInput(stream, "UTF-8")
             val result = mutableListOf<Story>()
             var event = parser.eventType
