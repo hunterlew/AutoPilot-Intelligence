@@ -367,7 +367,7 @@ fun IntelligenceApp() {
                             } else {
                                 items(visible, key = { it.link }) { story ->
                                     StoryCard(story, bookmarks.contains(story.link),
-                                        { toggleBookmark(bookmarks, story.link, prefs) },
+                                        { toggleBookmark(bookmarks, story, prefs) },
                                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link))) } },
                                         { shareStory(context, story) })
                                 }
