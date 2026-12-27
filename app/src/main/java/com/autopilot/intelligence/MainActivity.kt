@@ -464,82 +464,86 @@ fun SettingsPage(
     onCheckUpdates: () -> Unit, onDownloadUpdate: () -> Unit, onInstallUpdate: () -> Unit,
     accent: Color, panel: Color, foreground: Color, muted: Color
 ) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+    var advancedOpen by remember { mutableStateOf(false) }
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp)
+    ) {
         item {
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onBack) { Text("‹ 返回") }
-                Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = foreground)
+                Column(Modifier.weight(1f)) {
+                    Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = foreground)
+                    Text("按你的阅读习惯调整体验", style = MaterialTheme.typography.bodySmall, color = muted)
+                }
             }
         }
-        item { PreferenceGroup("外观", panel, muted) {
-            PreferenceChoices("主题", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
-        } }
-        item { PreferenceGroup("关注方向", panel, muted) {
-            PreferenceToggle("特斯拉 / FSD", "海外智驾动态", tesla, onTesla, accent, muted)
-            PreferenceToggle("中国智驾", "华为、小鹏、理想、蔚来等", china, onChina, accent, muted)
-            PreferenceToggle("AI 前沿", "模型、算力与具身智能", ai, onAi, accent, muted)
-        } }
-        item { PreferenceGroup("视频平台", panel, muted) {
-            PreferenceToggle("YouTube", "海外官方与道路实测", youtube, onYoutube, accent, muted)
-            PreferenceToggle("哔哩哔哩", "国内媒体与评测创作者", bilibili, onBilibili, accent, muted)
-        } }
-        item { PreferenceGroup("内容范围", panel, muted) {
-            PreferenceChoices("时间范围", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
-        } }
-        item { PreferenceGroup("更新通道", panel, muted) {
-            PreferenceChoices("接收版本", listOf("内测版（推荐）" to "beta", "正式版" to "stable"), updateChannel, onUpdateChannel, accent, muted)
-            Text(if (updateChannel == "beta") "自动获取 main 分支最新成功构建，适合日常调试。" else "只接收正式发布的稳定版本。", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
-        } }
-        item { PreferenceGroup("关于", panel, muted) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("智驾情报", color = foreground, fontWeight = FontWeight.SemiBold)
-                    Text("版本 $currentVersion", color = muted, style = MaterialTheme.typography.bodySmall)
-                }
-                Surface(
-                    color = accent.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.clickable(onClick = onCheckUpdates)
-                ) {
-                    Text("检查更新", color = accent, style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp))
-                }
+        item {
+            PreferenceGroup("阅读体验", panel, muted) {
+                PreferenceChoices("外观主题", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
+                androidx.compose.material3.HorizontalDivider(color = muted.copy(alpha = 0.14f))
+                PreferenceChoices("默认内容范围", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
             }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(updateStatus, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        }
+        item {
+            PreferenceGroup("应用更新", panel, muted) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("智驾情报", color = foreground, fontWeight = FontWeight.SemiBold)
+                        Text("当前版本  $currentVersion", color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Surface(
+                        color = accent.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.clickable(onClick = onCheckUpdates)
+                    ) {
+                        Text("检查更新", color = accent, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
+                }
+                Text(updateStatus, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
                 if (latestVersion.isNotBlank() && latestVersion != currentVersion) {
-                    Text("最新 $latestVersion", color = accent, style = MaterialTheme.typography.labelMedium)
+                    Text("发现新版本  $latestVersion", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 8.dp))
+                }
+                if (downloadUrl.isNotBlank() || downloadedApkPath.isNotBlank()) {
+                    Surface(
+                        color = accent, shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = if (downloadedApkPath.isNotBlank()) onInstallUpdate else onDownloadUpdate)
+                    ) {
+                        Text(if (downloadedApkPath.isNotBlank()) "安装更新" else "下载并安装更新",
+                            color = Color.White, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(vertical = 13.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    Text("下载后会校验安装包，并交由 Android 系统完成安装确认。",
+                        color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 7.dp))
+                }
+                if (releaseNotes.isNotBlank() && latestVersion.isNotBlank() && latestVersion != currentVersion) {
+                    Text(releaseNotes.take(180), color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                 }
             }
-            if (downloadUrl.isNotBlank() || downloadedApkPath.isNotBlank()) {
-                Surface(
-                    color = accent,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = if (downloadedApkPath.isNotBlank()) onInstallUpdate else onDownloadUpdate)
+        }
+        item {
+            PreferenceGroup("高级设置", panel, muted) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { advancedOpen = !advancedOpen }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (downloadedApkPath.isNotBlank()) "安装更新" else "下载并安装更新",
-                        color = if (accent == Color(0xFF8DE9DD)) Color(0xFF10201E) else Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Column(Modifier.weight(1f)) {
+                        Text("更新通道", color = foreground, fontWeight = FontWeight.Medium)
+                        Text(if (updateChannel == "beta") "当前：内测版" else "当前：正式版", color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(if (advancedOpen) "收起 －" else "展开 ＋", color = accent, style = MaterialTheme.typography.labelLarge)
                 }
-                Text("应用内下载与校验；首次可能需要允许本应用安装应用，最后由 Android 系统确认安装。",
-                    color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                if (advancedOpen) {
+                    PreferenceChoices("接收版本", listOf("内测版" to "beta", "正式版" to "stable"), updateChannel, onUpdateChannel, accent, muted)
+                    Text("内测版更新较快，可能包含尚未完全验证的改动；正式版以稳定发布为准。",
+                        color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                }
             }
-            if (releaseNotes.isNotBlank() && latestVersion.isNotBlank() && latestVersion != currentVersion) {
-                Text(releaseNotes.take(140), color = muted, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-            }
-        } }
-        item { Spacer(Modifier.height(22.dp)) }
+        }
+        item { Spacer(Modifier.height(20.dp)) }
     }
 }
 
@@ -594,9 +598,9 @@ fun StoryCard(
     var imageFailed by remember(story.link) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        shape = RoundedCornerShape(if (featured) 26.dp else 22.dp),
+        shape = RoundedCornerShape(if (featured) 22.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),\n        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f))
     ) {
         Column {
             if (story.imageUrl.startsWith("http") && !imageFailed) {
@@ -625,7 +629,7 @@ fun StoryCard(
                     Text("▶  智驾实测视频", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
-            Column(Modifier.padding(if (featured) 18.dp else 15.dp)) {
+            Column(Modifier.padding(if (featured) 17.dp else 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (story.relatedCount > 1) "${story.source} · 聚合 ${story.relatedCount} 条报道" else story.source, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
                         maxLines = 1, modifier = Modifier.weight(1f))
