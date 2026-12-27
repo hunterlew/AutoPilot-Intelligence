@@ -1209,7 +1209,7 @@ internal fun eventClusterKey(story: Story): String? {
     val system = when {
         isUrbanPilot -> "城区领航OTA"
         isHighwayPilot -> "高速领航OTA"
-        else -> Regex("[a-z0-9+.-]{2,}").find(title)?.value ?: "智驾OTA"
+        else -> return null
     }
     return "$vendor|$system"
 }
