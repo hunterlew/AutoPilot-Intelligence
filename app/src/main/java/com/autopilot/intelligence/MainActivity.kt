@@ -940,11 +940,8 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     // Keep editorial stories and original demonstration videos in their own tabs.
     val distinctNews = news.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
-    val distinctVideos = balanceVideoCoverage(
-        videos.distinctBy { it.link }
-            .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) },
-        perVendorLimit = 3
-    )
+    val distinctVideos = videos.distinctBy { it.link }
+        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) }
     val distinctAi = aiStories.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
     return (distinctNews + distinctAi + distinctVideos)
