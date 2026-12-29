@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import java.text.SimpleDateFormat
@@ -128,12 +132,21 @@ fun IntelligenceApp() {
     var downloadedApkPath by remember { mutableStateOf("") }
     val currentVersion = BuildConfig.VERSION_NAME
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val dark = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val bg = if (dark) Color(0xFF0D1118) else Color(0xFFF4F7FC)
     val panel = if (dark) Color(0xFF171F2B) else Color.White
     val accent = if (dark) Color(0xFF69B7FF) else Color(0xFF1769E0)
     val foreground = if (dark) Color(0xFFF4F7FC) else Color(0xFF142033)
     val muted = if (dark) Color(0xFF9AA9BC) else Color(0xFF748198)
+
+    val activityWindow = (context as? ComponentActivity)?.window
+    SideEffect {
+        activityWindow?.statusBarColor = bg.toArgb()
+        activityWindow?.let { window ->
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !dark
+        }
+    }
 
     suspend fun refresh() {
         if (loading) return
@@ -157,7 +170,10 @@ fun IntelligenceApp() {
         } catch (e: Exception) {
             error = if (stories.isNotEmpty()) "刷新失败，当前显示的是上次缓存；请检查网络后重试。"
                 else "暂时无法连接公开情报源，请检查网络后重试。"
-        } finally { loading = false }
+        } finally {
+            loading = false
+            listState.animateScrollToItem(0)
+        }
     }
     BackHandler(enabled = section == "设置" || manageHotwords) {
         if (manageHotwords) { manageHotwords = false; hotwordInput = ""; editingHotword = null }
@@ -165,6 +181,7 @@ fun IntelligenceApp() {
     }
 
     LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(section) { listState.scrollToItem(0) }
 
     val sourceStories = if (section == "收藏") (stories.toList() + readStories(prefs, "bookmark_story_cache")).distinctBy { it.link } else stories
     val visible = sourceStories.filter { story ->
@@ -370,9 +387,10 @@ fun IntelligenceApp() {
                         onRefresh = { if (!loading) scope.launch { refresh() } },
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        // Keep a scrollable LazyColumn mounted even for empty/error states.
-                        // A plain Box cannot dispatch nested-scroll gestures to PullToRefreshBox.
+                        // Keep the scrollable list inside the pull-to-refresh container.
+                        Box(Modifier.fillMaxSize()) {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -410,6 +428,21 @@ fun IntelligenceApp() {
                                     item { Spacer(Modifier.height(12.dp)) }
                                 }
                             }
+                        }
+                        if (listState.firstVisibleItemIndex > 0) {
+                            Surface(
+                                color = accent,
+                                contentColor = Color.White,
+                                shape = RoundedCornerShape(28.dp),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                                    .padding(end = 20.dp, bottom = 18.dp)
+                                    .clickable { scope.launch { listState.animateScrollToItem(0) } }
+                            ) {
+                                Text("↑", modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp),
+                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         }
                     }
                 }
@@ -910,14 +943,27 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     // Broad, balanced query set: fewer overlapping requests leave enough time
     // for both providers to return useful results on slower mobile networks.
     val videoQueries = listOf(
-        "华为 ADS 乾崑 城区道路 智驾实测",
-        "小鹏 XNGP VLA 城市 NOA 智驾纽北 实测",
-        "理想 蔚来 NOA 城区领航 实测",
-        "比亚迪 天神之眼 小米 HAD 城市领航 实测",
-        "吉利 极氪 长城 NZP 城市 NOA 实测",
-        "卓驭 Momenta 元戎启行 地平线 轻舟智航 智驾实测",
-        "Waymo 百度萝卜快跑 Tesla FSD Robotaxi 道路测试",
-        "智驾多车横评 OTA前后对比 复杂路口 无保护左转 实测"
+        // Keep OEM and supplier searches independent so one brand cannot dominate
+        // shared search-result slots simply because it ranks higher in a mixed query.
+        "华为 ADS 乾崑 城区道路 城市NOA 道路实测",
+        "小鹏 XNGP VLA 城市NOA 复杂路口 道路实测",
+        "理想 AD Max 城区NOA 端到端 道路实测",
+        "蔚来 NOP+ 城区领航 高速领航 道路实测",
+        "比亚迪 天神之眼 城市道路 智驾实测",
+        "小米 HAD 城市领航 复杂路况 实测",
+        "吉利 千里浩瀚 NZP 城市NOA 道路实测",
+        "极氪 NZP 城市领航 辅助驾驶 道路实测",
+        "长城 Coffee Pilot 城市NOA 辅助驾驶 实测",
+        "零跑 城市NOA 高速领航 辅助驾驶 实测",
+        "特斯拉 FSD supervised city streets real world test",
+        "Waymo robotaxi real world driving test",
+        "百度 Apollo 萝卜快跑 自动驾驶 道路测试",
+        "Momenta 城市NOA 智驾实测",
+        "卓驭科技 城市NOA 智驾实测",
+        "元戎启行 城市NOA 智驾实测",
+        "地平线 HSD 城市NOA 道路实测",
+        "轻舟智航 城市NOA 道路实测",
+        "智能驾驶 多车横评 复杂路口 无保护左转 实测"
     )
     // Interleave providers per query. Previously all YouTube requests were queued
     // before Bilibili; slow/unreachable YouTube could occupy every worker until the
@@ -948,10 +994,10 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
     val distinctVideos = videos.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) && isRelevantDrivingVideo(it.title) }
-    val balancedVideos = balanceVideoCoverage(distinctVideos)
     val distinctAi = aiStories.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
-    return (distinctNews + distinctAi + balancedVideos)
+    // Preserve organic source ranking; diagnose source bias before adding vendor quotas.
+    return (distinctNews + distinctAi + distinctVideos)
         .sortedWith(compareByDescending<Story> { storyPriority(it) }.thenByDescending { it.publishedAt })
 }
 
