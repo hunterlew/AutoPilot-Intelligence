@@ -964,15 +964,27 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         "轻舟智航 城市NOA 道路实测",
         "智能驾驶 多车横评 复杂路口 无保护左转 实测"
     )
-    // Interleave providers per query. Previously all YouTube requests were queued
-    // before Bilibili; slow/unreachable YouTube could occupy every worker until the
-    // deadline, leaving the domestic provider with no time to return videos.
+    // Allow up to 32 concurrent video requests, while capping each provider at
+    // 16 to reduce the chance of triggering provider-side throttling.
+    val youtubeSlots = java.util.concurrent.Semaphore(16)
+    val bilibiliSlots = java.util.concurrent.Semaphore(16)
+    // Interleave providers per query so a slow provider cannot monopolize the queue.
     videoQueries.forEach { query ->
         if (includeYouTube) videoTasks.add(java.util.concurrent.Callable {
-            runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
+            youtubeSlots.acquire()
+            try {
+                runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
+            } finally {
+                youtubeSlots.release()
+            }
         })
         if (includeBilibili) videoTasks.add(java.util.concurrent.Callable {
-            runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
+            bilibiliSlots.acquire()
+            try {
+                runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
+            } finally {
+                bilibiliSlots.release()
+            }
         })
     }
 
@@ -980,7 +992,7 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
     val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 10) }
     val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 9) }
-    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 16, 20) }
+    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 16, 32) }
     val aiStories = runCatching { aiFuture.get(11, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     val news = runCatching { newsFuture.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     val videos = runCatching { videoFuture.get(17, java.util.concurrent.TimeUnit.SECONDS) }
