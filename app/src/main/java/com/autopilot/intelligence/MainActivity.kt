@@ -317,61 +317,96 @@ fun IntelligenceApp() {
                         accent, panel, foreground, muted
                     )
                 } else {
+                    // Compact, native-feeling section header: clear page title,
+                    // one unobtrusive settings action, then a restrained search area.
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 16.dp, bottom = 8.dp),
+                        Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 12.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(when(section) {
-                                "行业动态" -> "国内优先 · 技术路线 · 量产进展"
-                                "实测视频" -> "真实道路 · 实测表现"
-                                "AI 前沿" -> "模型 · 算力 · 智能体"
-                                else -> "已收藏的情报"
-                            }, color = muted, style = MaterialTheme.typography.bodySmall)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                when (section) {
+                                    "行业动态" -> "资讯"
+                                    "实测视频" -> "视频"
+                                    "AI 前沿" -> "模型"
+                                    else -> "收藏"
+                                },
+                                color = foreground,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                when(section) {
+                                    "行业动态" -> "行业动态 · 技术进展"
+                                    "实测视频" -> "真实道路 · 实测表现"
+                                    "AI 前沿" -> "模型 · 算力 · 智能体"
+                                    else -> "已保存的内容"
+                                },
+                                color = muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                         Surface(
-                            color = panel, shape = RoundedCornerShape(16.dp),
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.clickable { previousSection = section; section = "设置" }
-                        ) { Text("⚙", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
-
-                    }
-                    if (true) {
-                        Surface(
-                            color = if (dark) Color(0xFF202A38) else Color(0xFFEAF0F8),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp).height(52.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 15.dp)) {
-                                Text("⌕", color = accent, style = MaterialTheme.typography.titleLarge)
-                                BasicTextField(
-                                    value = query, onValueChange = { query = it },
-                                    modifier = Modifier.weight(1f).padding(start = 10.dp), singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = foreground),
-                                    decorationBox = { inner ->
-                                        if (query.isEmpty()) Text("搜索新闻、车型、模型…", color = muted, style = MaterialTheme.typography.bodyMedium)
-                                        inner()
-                                    }
-                                )
-                                if (query.isNotEmpty()) Text("清除", color = accent, style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.clickable { query = "" }.padding(start = 8.dp))
-                            }
+                            Text(
+                                "⚙",
+                                color = muted,
+                                modifier = Modifier.padding(10.dp),
+                                style = MaterialTheme.typography.titleLarge
+                            )
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("热门搜索", color = muted, style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.weight(1f))
-                        Text("管理", color = accent, style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.clickable { manageHotwords = true }.padding(vertical = 4.dp))
+                    Surface(
+                        color = if (dark) Color(0xFF1A2431) else Color(0xFFE9EEF5),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).height(48.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp)) {
+                            Text("⌕", color = muted, style = MaterialTheme.typography.titleLarge)
+                            BasicTextField(
+                                value = query, onValueChange = { query = it },
+                                modifier = Modifier.weight(1f).padding(start = 10.dp), singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = foreground),
+                                decorationBox = { inner ->
+                                    if (query.isEmpty()) Text("搜索新闻、车型、模型…", color = muted, style = MaterialTheme.typography.bodyMedium)
+                                    inner()
+                                }
+                            )
+                            if (query.isNotEmpty()) Text(
+                                "清除", color = accent, style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.clickable { query = "" }.padding(start = 8.dp)
+                            )
+                        }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 1.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 22.dp, end = 20.dp, top = 5.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("热搜", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "管理", color = accent, style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.clickable { manageHotwords = true }.padding(vertical = 4.dp)
+                        )
+                    }
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
                         hotwords.forEach { word ->
-                            Surface(color = if (dark) Color(0xFF202A38) else Color(0xFFE8EEF7),
-                                shape = RoundedCornerShape(30.dp), modifier = Modifier.clickable { query = word }) {
-                                Text(word, color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
+                            Surface(
+                                color = if (dark) Color(0xFF1C2735) else Color(0xFFEDF2F8),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.clickable { query = word }
+                            ) {
+                                Text(
+                                    word, color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                )
                             }
                         }
                     }
