@@ -903,15 +903,28 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     // Broad, balanced query set: fewer overlapping requests leave enough time
     // for both providers to return useful results on slower mobile networks.
     val videoQueries = listOf(
-        "华为 ADS 乾崑 城区道路 智驾实测",
-        "小鹏 XNGP VLA 城市 NOA 智驾纽北 实测",
-        "理想 蔚来 NOA 城区领航 实测",
+        // Keep OEM and supplier searches independent. Bundled multi-brand queries
+        // let the search provider's ranking decide which brand dominates the
+        // shared result slots, even when the other brands are equally relevant.
+        "华为 ADS 乾崑 城区道路 城市NOA 道路实测",
+        "小鹏 XNGP VLA 城市NOA 复杂路口 道路实测",
+        "理想 AD Max 城区NOA 端到端 道路实测",
+        "蔚来 NOP+ 城区领航 高速领航 道路实测",
         "比亚迪 天神之眼 城市道路 智驾实测",
-        "小米 HAD 城市领航 智驾实测",
-        "吉利 极氪 长城 NZP 城市 NOA 实测",
-        "卓驭 Momenta 元戎启行 地平线 轻舟智航 智驾实测",
-        "Waymo 百度萝卜快跑 Tesla FSD Robotaxi 道路测试",
-        "智驾多车横评 OTA前后对比 复杂路口 无保护左转 实测"
+        "小米 HAD 城市领航 复杂路况 实测",
+        "吉利 千里浩瀚 NZP 城市NOA 道路实测",
+        "极氪 NZP 城市领航 辅助驾驶 道路实测",
+        "长城 Coffee Pilot 城市NOA 辅助驾驶 实测",
+        "零跑 城市NOA 高速领航 辅助驾驶 实测",
+        "特斯拉 FSD supervised city streets real world test",
+        "Waymo robotaxi real world driving test",
+        "百度 Apollo 萝卜快跑 自动驾驶 道路测试",
+        "Momenta 城市NOA 智驾实测",
+        "卓驭科技 城市NOA 智驾实测",
+        "元戎启行 城市NOA 智驾实测",
+        "地平线 HSD 城市NOA 道路实测",
+        "轻舟智航 城市NOA 道路实测",
+        "智能驾驶 多车横评 复杂路口 无保护左转 实测"
     )
     // Interleave providers per query. Previously all YouTube requests were queued
     // before Bilibili; slow/unreachable YouTube could occupy every worker until the
