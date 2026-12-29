@@ -322,7 +322,6 @@ fun IntelligenceApp() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("智驾情报", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = foreground)
                             Text(when(section) {
                                 "行业动态" -> "国内优先 · 技术路线 · 量产进展"
                                 "实测视频" -> "真实道路 · 实测表现"
