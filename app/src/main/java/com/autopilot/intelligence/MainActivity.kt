@@ -117,7 +117,7 @@ fun IntelligenceApp() {
     var hotwordInput by remember { mutableStateOf("") }
     var editingHotword by remember { mutableStateOf<String?>(null) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
-    var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", true)) }
+    var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", false)) }
     var bilibiliEnabled by remember { mutableStateOf(prefs.getBoolean("bilibili", true)) }
     var daysWindow by remember { mutableStateOf(prefs.getInt("days", 14)) }
     var focusTesla by remember { mutableStateOf(prefs.getBoolean("focus_tesla", true)) }
@@ -512,6 +512,13 @@ fun SettingsPage(
                 PreferenceChoices("外观主题", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
                 androidx.compose.material3.HorizontalDivider(color = muted.copy(alpha = 0.14f))
                 PreferenceChoices("默认内容范围", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
+            }
+        }
+        item {
+            PreferenceGroup("视频来源", panel, muted) {
+                PreferenceToggle("哔哩哔哩", "国内直连来源，独立刷新任务", bilibili, onBilibili, accent, muted)
+                androidx.compose.material3.HorizontalDivider(color = muted.copy(alpha = 0.14f))
+                PreferenceToggle("YouTube", "可选来源；网络不可达时自动跳过，不影响哔哩哔哩", youtube, onYoutube, accent, muted)
             }
         }
         item {
@@ -938,12 +945,11 @@ private fun loadStories(includeYouTube: Boolean = false, includeBilibili: Boolea
             }.getOrDefault(emptyList())
         })
     }
-    val videoTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
-    // Broad, balanced query set: fewer overlapping requests leave enough time
-    // for both providers to return useful results on slower mobile networks.
+    val bilibiliTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
+    val youtubeTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
+    // Keep provider queues, workers and deadlines independent. A blocked YouTube
+    // connection must never consume Bilibili workers or its refresh budget.
     val videoQueries = listOf(
-        // Keep OEM and supplier searches independent so one brand cannot dominate
-        // shared search-result slots simply because it ranks higher in a mixed query.
         "华为 ADS 乾崑 城区道路 城市NOA 道路实测",
         "小鹏 XNGP VLA 城市NOA 复杂路口 道路实测",
         "理想 AD Max 城区NOA 端到端 道路实测",
@@ -964,26 +970,27 @@ private fun loadStories(includeYouTube: Boolean = false, includeBilibili: Boolea
         "轻舟智航 城市NOA 道路实测",
         "智能驾驶 多车横评 复杂路口 无保护左转 实测"
     )
-    // YouTube is disabled: it requires a proxy in the user's network environment.
-    // Use the domestic Bilibili search endpoint for all 19 independent queries.
-    if (includeBilibili) {
-        videoQueries.forEach { query ->
-            videoTasks.add(java.util.concurrent.Callable {
-                runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
-            })
-        }
+    videoQueries.forEach { query ->
+        if (includeBilibili) bilibiliTasks.add(java.util.concurrent.Callable {
+            runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
+        })
+        if (includeYouTube) youtubeTasks.add(java.util.concurrent.Callable {
+            runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
+        })
     }
 
-    // Run all three discovery pipelines concurrently: separate budgets without adding 40s serial latency.
-    val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
+    // Five isolated pipelines: AI, news, Bilibili and optional YouTube never share
+    // a provider executor. Bilibili receives the larger, guaranteed time budget.
+    val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(4)
     val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 10) }
     val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 9) }
-    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 16, 32) }
+    val bilibiliFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(bilibiliTasks, 13, 12) }
+    val youtubeFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(youtubeTasks, 5, 6) }
     val aiStories = runCatching { aiFuture.get(11, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     val news = runCatching { newsFuture.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val videos = runCatching { videoFuture.get(17, java.util.concurrent.TimeUnit.SECONDS) }
-        .getOrDefault(emptyList())
-        .map { it.copy(category = "智能驾驶", kind = "实测视频") }
+    val bilibiliVideos = runCatching { bilibiliFuture.get(14, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val youtubeVideos = runCatching { youtubeFuture.get(6, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val videos = (bilibiliVideos + youtubeVideos).map { it.copy(category = "智能驾驶", kind = "实测视频") }
     pipelineExecutor.shutdownNow()
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
     // Keep editorial stories and original demonstration videos in their own tabs.
@@ -1021,7 +1028,8 @@ private fun collectFeedTasks(tasks: List<java.util.concurrent.Callable<List<Stor
 }
 
 private fun isDirectVideoLink(link: String): Boolean =
-    link.contains("bilibili.com/video/")
+    link.contains("bilibili.com/video/") || link.contains("youtube.com/watch") ||
+        link.contains("youtu.be/") || link.contains("youtube.com/shorts/")
 
 internal fun isRelevantVideo(title: String): Boolean {
     val t = title.lowercase(Locale.ROOT)
@@ -1034,6 +1042,82 @@ internal fun isRelevantVideo(title: String): Boolean {
     )
     val unrelated = listOf("新车发布", "上市售价", "到店体验", "静态体验", "外观内饰", "汽车广告")
     return capability.any { t.contains(it) } && unrelated.none { t.contains(it) }
+}
+
+private fun fetchYouTubeVideos(query: String): List<Story> {
+    // YouTube's legacy feeds/videos.xml endpoint does not support search_query.
+    // Use RSSHub's YouTube search route and parse both RSS and Atom responses.
+    val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+    val address = "https://rsshub.app/youtube/search/$encoded"
+    return runCatching {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 3000
+            readTimeout = 4000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            setRequestProperty("Accept", "application/atom+xml, application/rss+xml, application/xml, text/xml")
+        }
+        try {
+            if (connection.responseCode !in 200..299) return@runCatching emptyList()
+            connection.inputStream.use { stream ->
+                val parser = Xml.newPullParser()
+                parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+                parser.setInput(stream, "UTF-8")
+                val result = mutableListOf<Story>()
+                var inItem = false
+                var title = ""
+                var link = ""
+                var published = ""
+                var author = "YouTube"
+                var thumbnail = ""
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    when (event) {
+                        XmlPullParser.START_TAG -> {
+                            val tag = parser.name.lowercase(Locale.ROOT)
+                            when (tag) {
+                                "item", "entry" -> {
+                                    inItem = true
+                                    title = ""; link = ""; published = ""; author = "YouTube"; thumbnail = ""
+                                }
+                                "title" -> if (inItem && title.isBlank()) title = parser.nextText().trim()
+                                "link" -> if (inItem) {
+                                    val href = parser.getAttributeValue(null, "href")
+                                    val rel = parser.getAttributeValue(null, "rel")
+                                    if (!href.isNullOrBlank() && (rel == null || rel == "alternate" || link.isBlank())) link = href
+                                    else if (href.isNullOrBlank() && link.isBlank()) link = parser.nextText().trim()
+                                }
+                                "published", "pubdate", "updated" -> if (inItem && published.isBlank()) published = parser.nextText().trim()
+                                "name", "author" -> if (inItem && author == "YouTube") {
+                                    if (tag == "author") author = "YouTube 搜索"
+                                    else author = parser.nextText().trim()
+                                }
+                                "thumbnail", "content" -> if (inItem && thumbnail.isBlank()) {
+                                    thumbnail = parser.getAttributeValue(null, "url")
+                                        ?: parser.getAttributeValue("http://search.yahoo.com/mrss/", "url").orEmpty()
+                                }
+                                "enclosure" -> if (inItem && thumbnail.isBlank()) thumbnail = parser.getAttributeValue(null, "url").orEmpty()
+                            }
+                        }
+                        XmlPullParser.END_TAG -> if ((parser.name.equals("item", true) || parser.name.equals("entry", true)) && inItem) {
+                            val videoId = Regex("""(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/shorts/)([A-Za-z0-9_-]{11})""")
+                                .find(link)?.groupValues?.getOrNull(1)
+                            val image = thumbnail.ifBlank { videoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }.orEmpty() }
+                            val timestamp = parsePublishedAt(published).takeIf { it > 0L }
+                                ?: runCatching { Instant.parse(published).toEpochMilli() }.getOrDefault(0L)
+                            if (title.isNotBlank() && link.startsWith("http") && (link.contains("youtube.com") || link.contains("youtu.be"))) {
+                                result.add(Story(title, link, "YouTube · $author", published, "智能驾驶", "实测视频", image, timestamp))
+                            }
+                            inItem = false
+                        }
+                    }
+                    event = parser.next()
+                }
+                result
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault(emptyList())
 }
 
 private fun fetchBilibiliVideos(query: String): List<Story> {
