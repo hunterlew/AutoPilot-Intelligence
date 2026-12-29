@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import java.text.SimpleDateFormat
@@ -127,12 +131,19 @@ fun IntelligenceApp() {
     var downloadedApkPath by remember { mutableStateOf("") }
     val currentVersion = BuildConfig.VERSION_NAME
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val dark = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val bg = if (dark) Color(0xFF0D1118) else Color(0xFFF4F7FC)
     val panel = if (dark) Color(0xFF171F2B) else Color.White
     val accent = if (dark) Color(0xFF69B7FF) else Color(0xFF1769E0)
     val foreground = if (dark) Color(0xFFF4F7FC) else Color(0xFF142033)
     val muted = if (dark) Color(0xFF9AA9BC) else Color(0xFF748198)
+
+    val activityWindow = (context as? ComponentActivity)?.window
+    SideEffect {
+        activityWindow?.statusBarColor = bg.toArgb()
+        activityWindow?.let { window -> WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !dark }
+    }
 
     suspend fun refresh() {
         loading = true
@@ -150,7 +161,10 @@ fun IntelligenceApp() {
             } else if (stories.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
         } catch (e: Exception) {
             error = "暂时无法连接公开情报源，请检查网络后重试。"
-        } finally { loading = false }
+        } finally {
+            loading = false
+            listState.animateScrollToItem(0)
+        }
     }
     BackHandler(enabled = section == "设置" || manageHotwords) {
         if (manageHotwords) { manageHotwords = false; hotwordInput = ""; editingHotword = null }
@@ -296,7 +310,7 @@ fun IntelligenceApp() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("智驾情报", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = foreground)
+                            
                             Text(when(section) {
                                 "行业动态" -> "国内优先 · 技术路线 · 量产进展"
                                 "实测视频" -> "真实道路 · 实测表现"
@@ -876,7 +890,8 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         "华为 ADS 乾崑 城区道路 智驾实测",
         "小鹏 XNGP VLA 城市 NOA 智驾纽北 实测",
         "理想 蔚来 NOA 城区领航 实测",
-        "比亚迪 天神之眼 小米 HAD 城市领航 实测",
+        "比亚迪 天神之眼 城市道路 智驾实测",
+        "小米 HAD 城市领航 智驾实测",
         "吉利 极氪 长城 NZP 城市 NOA 实测",
         "卓驭 Momenta 元戎启行 地平线 轻舟智航 智驾实测",
         "Waymo 百度萝卜快跑 Tesla FSD Robotaxi 道路测试",
@@ -909,8 +924,11 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     // Keep editorial stories and original demonstration videos in their own tabs.
     val distinctNews = news.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
-    val distinctVideos = videos.distinctBy { it.link }
-        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) }
+    val distinctVideos = balanceVideoCoverage(
+        videos.distinctBy { it.link }
+            .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) },
+        perVendorLimit = 3
+    )
     val distinctAi = aiStories.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
     return (distinctNews + distinctAi + distinctVideos)
