@@ -376,8 +376,8 @@ fun IntelligenceApp() {
                         onRefresh = { if (!loading) scope.launch { refresh() } },
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        // Keep a scrollable LazyColumn mounted even for empty/error states.
-                        // A plain Box cannot dispatch nested-scroll gestures to PullToRefreshBox.
+                        // Keep the scrollable list inside the pull-to-refresh container.
+                        Box(Modifier.fillMaxSize()) {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -417,6 +417,20 @@ fun IntelligenceApp() {
                                     item { Spacer(Modifier.height(12.dp)) }
                                 }
                             }
+                        }
+                        if (listState.firstVisibleItemIndex > 0) {
+                            Surface(
+                                color = accent,
+                                contentColor = Color.White,
+                                shape = RoundedCornerShape(28.dp),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp)
+                                    .clickable { scope.launch { listState.animateScrollToItem(0) } }
+                            ) {
+                                Text("↑", modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp),
+                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         }
                     }
                 }
