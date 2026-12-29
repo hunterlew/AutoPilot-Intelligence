@@ -172,6 +172,7 @@ fun IntelligenceApp() {
     }
 
     LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(section) { listState.scrollToItem(0) }
 
     val sourceStories = if (section == "收藏") (stories.toList() + readStories(prefs, "bookmark_story_cache")).distinctBy { it.link } else stories
     val visible = sourceStories.filter { story ->
@@ -378,6 +379,7 @@ fun IntelligenceApp() {
                         // Keep a scrollable LazyColumn mounted even for empty/error states.
                         // A plain Box cannot dispatch nested-scroll gestures to PullToRefreshBox.
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
