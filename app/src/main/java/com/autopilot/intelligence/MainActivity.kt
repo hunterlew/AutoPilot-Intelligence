@@ -980,10 +980,10 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
     val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
     val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 10) }
     val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 9) }
-    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 14) }
+    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 16, 20) }
     val aiStories = runCatching { aiFuture.get(11, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     val news = runCatching { newsFuture.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val videos = runCatching { videoFuture.get(15, java.util.concurrent.TimeUnit.SECONDS) }
+    val videos = runCatching { videoFuture.get(17, java.util.concurrent.TimeUnit.SECONDS) }
         .getOrDefault(emptyList())
         .map { it.copy(category = "智能驾驶", kind = "实测视频") }
     pipelineExecutor.shutdownNow()
@@ -1000,9 +1000,9 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         .sortedWith(compareByDescending<Story> { storyPriority(it) }.thenByDescending { it.publishedAt })
 }
 
-private fun collectFeedTasks(tasks: List<java.util.concurrent.Callable<List<Story>>>, seconds: Long): List<Story> {
+private fun collectFeedTasks(tasks: List<java.util.concurrent.Callable<List<Story>>>, seconds: Long, workerCount: Int = 12): List<Story> {
     if (tasks.isEmpty()) return emptyList()
-    val executor = java.util.concurrent.Executors.newFixedThreadPool(12)
+    val executor = java.util.concurrent.Executors.newFixedThreadPool(workerCount.coerceAtLeast(1))
     val completion = java.util.concurrent.ExecutorCompletionService<List<Story>>(executor)
     val fetched = mutableListOf<Story>()
     try {
