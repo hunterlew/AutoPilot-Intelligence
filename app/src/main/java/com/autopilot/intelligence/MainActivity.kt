@@ -9,6 +9,18 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import android.os.Bundle
 import android.util.Xml
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -110,13 +122,14 @@ fun IntelligenceApp() {
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("行业动态") }
+    var previousSection by remember { mutableStateOf("行业动态") }
     var homeFilter by remember { mutableStateOf("全部") }
     val hotwords = remember { mutableStateListOf<String>().apply { addAll(prefsHotwords(context)) } }
     var manageHotwords by remember { mutableStateOf(false) }
     var hotwordInput by remember { mutableStateOf("") }
     var editingHotword by remember { mutableStateOf<String?>(null) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
-    var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", true)) }
+    var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", false)) }
     var bilibiliEnabled by remember { mutableStateOf(prefs.getBoolean("bilibili", true)) }
     var daysWindow by remember { mutableStateOf(prefs.getInt("days", 14)) }
     var focusTesla by remember { mutableStateOf(prefs.getBoolean("focus_tesla", true)) }
@@ -142,25 +155,33 @@ fun IntelligenceApp() {
     val activityWindow = (context as? ComponentActivity)?.window
     SideEffect {
         activityWindow?.statusBarColor = bg.toArgb()
-        activityWindow?.let { window -> WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !dark }
+        activityWindow?.let { window ->
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !dark
+        }
     }
 
     suspend fun refresh() {
+        if (loading) return
         loading = true
         error = null
         try {
             val fresh = withContext(Dispatchers.IO) { loadStories(youtubeEnabled, bilibiliEnabled, daysWindow) }
-            if (fresh.isNotEmpty()) {
-                val latest = fresh.distinctBy { it.link }.sortedByDescending { it.publishedAt }.take(120)
+            val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
+            val latest = mergeStoryCache(stories.toList(), fresh, cutoff, 160)
+            if (latest.isNotEmpty()) {
                 stories.clear()
                 stories.addAll(latest)
                 prefs.edit().putString("stories_cache", serializeStories(latest)).apply()
                 val saved = readStories(prefs, "bookmark_story_cache").associateBy { it.link }.toMutableMap()
                 latest.filter { bookmarks.contains(it.link) }.forEach { saved[it.link] = it }
                 prefs.edit().putString("bookmark_story_cache", serializeStories(saved.values.toList())).apply()
-            } else if (stories.isEmpty()) error = "暂时没有获取到内容，请稍后刷新。"
+                if (fresh.isEmpty()) error = "本次没有获取到新内容，已保留上次缓存。"
+            } else {
+                error = "暂时没有获取到符合时间范围的内容，请稍后刷新。"
+            }
         } catch (e: Exception) {
-            error = "暂时无法连接公开情报源，请检查网络后重试。"
+            error = if (stories.isNotEmpty()) "刷新失败，当前显示的是上次缓存；请检查网络后重试。"
+                else "暂时无法连接公开情报源，请检查网络后重试。"
         } finally {
             loading = false
             listState.animateScrollToItem(0)
@@ -168,11 +189,40 @@ fun IntelligenceApp() {
     }
     BackHandler(enabled = section == "设置" || manageHotwords) {
         if (manageHotwords) { manageHotwords = false; hotwordInput = ""; editingHotword = null }
-        else section = "行业动态"
+        else section = previousSection
     }
 
     LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(section) { listState.scrollToItem(0) }
+
+    // --- New Year Easter Egg ---
+    val isNewYear = remember { isNewYearPeriod() }
+    var showNewYearDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(isNewYear) {
+        if (isNewYear) {
+            val showedKey = "new_year_dialog_shown_${LocalDate.now(ZoneId.of("Asia/Shanghai")).year}"
+            if (!prefs.getBoolean(showedKey, false)) {
+                showNewYearDialog = true
+                prefs.edit().putBoolean(showedKey, true).apply()
+            }
+        }
+    }
+    if (showNewYearDialog && isNewYear) {
+        val greeting = getNewYearGreeting()
+        AlertDialog(
+            onDismissRequest = { showNewYearDialog = false },
+            title = { Text("🎆 $greeting") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("感谢您一整年的陪伴！智驾情报将在新的一年继续为您追踪行业动态、实测视频和 AI 前沿进展。")
+                    Text("祝您 2027 年出行平安、万事胜意！", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNewYearDialog = false }) { Text("好的") }
+            }
+        )
+    }
 
     val sourceStories = if (section == "收藏") (stories.toList() + readStories(prefs, "bookmark_story_cache")).distinctBy { it.link } else stories
     val visible = sourceStories.filter { story ->
@@ -241,16 +291,18 @@ fun IntelligenceApp() {
         Scaffold(
             containerColor = bg,
             bottomBar = {
-                NavigationBar(containerColor = panel, contentColor = muted) {
-                    val tabs = listOf("行业动态" to "◇", "实测视频" to "▶", "AI 前沿" to "✧", "收藏" to "♡")
-                    tabs.forEach { (name, glyph) ->
-                        val selected = section == name
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { section = name; query = "" },
-                            icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
-                            label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "资讯"; "AI 前沿" -> "模型"; else -> "我的" }) }
-                        )
+                if (section != "设置") {
+                    NavigationBar(containerColor = panel, contentColor = muted) {
+                        val tabs = listOf("行业动态" to "◇", "实测视频" to "▶", "AI 前沿" to "✧", "收藏" to "♡")
+                        tabs.forEach { (name, glyph) ->
+                            val selected = section == name
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { section = name; query = "" },
+                                icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                                label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "资讯"; "AI 前沿" -> "模型"; else -> "我的" }) }
+                            )
+                        }
                     }
                 }
             }
@@ -303,65 +355,99 @@ fun IntelligenceApp() {
                                     .onFailure { updateStatus = "无法启动安装：${it.message ?: "请重试"}" }
                             } else { downloadedApkPath = ""; updateStatus = "安装包已不存在，请重新下载。" }
                         } },
-                        accent, panel, foreground, muted
+                        accent, panel, foreground, muted, isNewYear
                     )
                 } else {
+                    // Compact, native-feeling section header: clear page title,
+                    // one unobtrusive settings action, then a restrained search area.
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 16.dp, bottom = 8.dp),
+                        Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 12.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            
-                            Text(when(section) {
-                                "行业动态" -> "国内优先 · 技术路线 · 量产进展"
-                                "实测视频" -> "真实道路 · 实测表现"
-                                "AI 前沿" -> "模型 · 算力 · 智能体"
-                                else -> "已收藏的情报"
-                            }, color = muted, style = MaterialTheme.typography.bodySmall)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                when (section) {
+                                    "行业动态" -> "资讯"
+                                    "实测视频" -> "视频"
+                                    "AI 前沿" -> "模型"
+                                    else -> "收藏"
+                                },
+                                color = foreground,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                when(section) {
+                                    "行业动态" -> "行业动态 · 技术进展"
+                                    "实测视频" -> "真实道路 · 实测表现"
+                                    "AI 前沿" -> "模型 · 算力 · 智能体"
+                                    else -> "已保存的内容"
+                                },
+                                color = muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                         Surface(
-                            color = panel, shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.clickable { section = "设置" }
-                        ) { Text("⚙", color = accent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
-
-                    }
-                    if (true) {
-                        Surface(
-                            color = if (dark) Color(0xFF202A38) else Color(0xFFEAF0F8),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp).height(52.dp)
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.clickable { previousSection = section; section = "设置" }
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 15.dp)) {
-                                Text("⌕", color = accent, style = MaterialTheme.typography.titleLarge)
-                                BasicTextField(
-                                    value = query, onValueChange = { query = it },
-                                    modifier = Modifier.weight(1f).padding(start = 10.dp), singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = foreground),
-                                    decorationBox = { inner ->
-                                        if (query.isEmpty()) Text("搜索新闻、车型、模型…", color = muted, style = MaterialTheme.typography.bodyMedium)
-                                        inner()
-                                    }
-                                )
-                                if (query.isNotEmpty()) Text("清除", color = accent, style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.clickable { query = "" }.padding(start = 8.dp))
-                            }
+                            Text(
+                                "⚙",
+                                color = muted,
+                                modifier = Modifier.padding(10.dp),
+                                style = MaterialTheme.typography.titleLarge
+                            )
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("热门搜索", color = muted, style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.weight(1f))
-                        Text("管理", color = accent, style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.clickable { manageHotwords = true }.padding(vertical = 4.dp))
+                    Surface(
+                        color = if (dark) Color(0xFF1A2431) else Color(0xFFE9EEF5),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).height(48.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp)) {
+                            Text("⌕", color = muted, style = MaterialTheme.typography.titleLarge)
+                            BasicTextField(
+                                value = query, onValueChange = { query = it },
+                                modifier = Modifier.weight(1f).padding(start = 10.dp), singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = foreground),
+                                decorationBox = { inner ->
+                                    if (query.isEmpty()) Text("搜索新闻、车型、模型…", color = muted, style = MaterialTheme.typography.bodyMedium)
+                                    inner()
+                                }
+                            )
+                            if (query.isNotEmpty()) Text(
+                                "清除", color = accent, style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.clickable { query = "" }.padding(start = 8.dp)
+                            )
+                        }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 1.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 22.dp, end = 20.dp, top = 5.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("热搜", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "管理", color = accent, style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.clickable { manageHotwords = true }.padding(vertical = 4.dp)
+                        )
+                    }
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
                         hotwords.forEach { word ->
-                            Surface(color = if (dark) Color(0xFF202A38) else Color(0xFFE8EEF7),
-                                shape = RoundedCornerShape(30.dp), modifier = Modifier.clickable { query = word }) {
-                                Text(word, color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
+                            Surface(
+                                color = if (dark) Color(0xFF1C2735) else Color(0xFFEDF2F8),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.clickable { query = word }
+                            ) {
+                                Text(
+                                    word, color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                )
                             }
                         }
                     }
@@ -424,13 +510,18 @@ fun IntelligenceApp() {
                                 contentColor = Color.White,
                                 shape = RoundedCornerShape(28.dp),
                                 shadowElevation = 6.dp,
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp)
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                                    .padding(end = 20.dp, bottom = 18.dp)
                                     .clickable { scope.launch { listState.animateScrollToItem(0) } }
                             ) {
                                 Text("↑", modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp),
                                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             }
                         }
+                        }
+                        // --- New Year Snowfall Overlay ---
+                        if (isNewYear) {
+                            SnowfallOverlay(modifier = Modifier.fillMaxSize(), isDark = dark)
                         }
                     }
                 }
@@ -481,79 +572,104 @@ fun SettingsPage(
     updateChannel: String, onUpdateChannel: (String) -> Unit,
     currentVersion: String, updateStatus: String, latestVersion: String, releaseNotes: String, downloadUrl: String, downloadedApkPath: String,
     onCheckUpdates: () -> Unit, onDownloadUpdate: () -> Unit, onInstallUpdate: () -> Unit,
-    accent: Color, panel: Color, foreground: Color, muted: Color
+    accent: Color, panel: Color, foreground: Color, muted: Color, isNewYear: Boolean
 ) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+    var advancedOpen by remember { mutableStateOf(false) }
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp)
+    ) {
         item {
-            Spacer(Modifier.height(8.dp))
-            Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = foreground)
+            Column(
+                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 2.dp)
+            ) {
+                Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = foreground)
+                Text("按你的阅读习惯调整体验", style = MaterialTheme.typography.bodySmall, color = muted)
+            }
         }
-        item { PreferenceGroup("外观", panel, muted) {
-            PreferenceChoices("主题", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
-        } }
-        item { PreferenceGroup("关注方向", panel, muted) {
-            PreferenceToggle("特斯拉 / FSD", "海外智驾动态", tesla, onTesla, accent, muted)
-            PreferenceToggle("中国智驾", "华为、小鹏、理想、蔚来等", china, onChina, accent, muted)
-            PreferenceToggle("AI 前沿", "模型、算力与具身智能", ai, onAi, accent, muted)
-        } }
-        item { PreferenceGroup("视频平台", panel, muted) {
-            PreferenceToggle("YouTube", "海外官方与道路实测", youtube, onYoutube, accent, muted)
-            PreferenceToggle("哔哩哔哩", "国内媒体与评测创作者", bilibili, onBilibili, accent, muted)
-        } }
-        item { PreferenceGroup("内容范围", panel, muted) {
-            PreferenceChoices("时间范围", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
-        } }
-        item { PreferenceGroup("更新通道", panel, muted) {
-            PreferenceChoices("接收版本", listOf("内测版（推荐）" to "beta", "正式版" to "stable"), updateChannel, onUpdateChannel, accent, muted)
-            Text(if (updateChannel == "beta") "自动获取 main 分支最新成功构建，适合日常调试。" else "只接收正式发布的稳定版本。", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
-        } }
-        item { PreferenceGroup("关于", panel, muted) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("智驾情报", color = foreground, fontWeight = FontWeight.SemiBold)
-                    Text("版本 $currentVersion", color = muted, style = MaterialTheme.typography.bodySmall)
-                }
-                Surface(
-                    color = accent.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.clickable(onClick = onCheckUpdates)
-                ) {
-                    Text("检查更新", color = accent, style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp))
-                }
+        item {
+            PreferenceGroup("阅读体验", panel, muted) {
+                PreferenceChoices("外观主题", listOf("跟随系统" to "system", "浅色" to "light", "深色" to "dark"), theme, onTheme, accent, muted)
+                androidx.compose.material3.HorizontalDivider(color = muted.copy(alpha = 0.14f))
+                PreferenceChoices("默认内容范围", listOf("24 小时" to "1", "3 天" to "3", "7 天" to "7", "14 天" to "14"), days.toString(), { onDays(it.toInt()) }, accent, muted)
             }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(updateStatus, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        }
+        item {
+            PreferenceGroup("视频来源", panel, muted) {
+                PreferenceToggle("哔哩哔哩", "国内直连来源，独立刷新任务", bilibili, onBilibili, accent, muted)
+                androidx.compose.material3.HorizontalDivider(color = muted.copy(alpha = 0.14f))
+                PreferenceToggle("YouTube", "可选来源；网络不可达时自动跳过，不影响哔哩哔哩", youtube, onYoutube, accent, muted)
+            }
+        }
+        item {
+            PreferenceGroup("应用更新", panel, muted) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("智驾情报", color = foreground, fontWeight = FontWeight.SemiBold)
+                        Text("当前版本  $currentVersion", color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Surface(
+                        color = accent.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.clickable(onClick = onCheckUpdates)
+                    ) {
+                        Text("检查更新", color = accent, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
+                }
+                Text(updateStatus, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
                 if (latestVersion.isNotBlank() && latestVersion != currentVersion) {
-                    Text("最新 $latestVersion", color = accent, style = MaterialTheme.typography.labelMedium)
+                    Text("发现新版本  $latestVersion", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 8.dp))
+                }
+                if (downloadUrl.isNotBlank() || downloadedApkPath.isNotBlank()) {
+                    Surface(
+                        color = accent, shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = if (downloadedApkPath.isNotBlank()) onInstallUpdate else onDownloadUpdate)
+                    ) {
+                        Text(if (downloadedApkPath.isNotBlank()) "安装更新" else "下载并安装更新",
+                            color = Color.White, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(vertical = 13.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    Text("下载后会校验安装包，并交由 Android 系统完成安装确认。",
+                        color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 7.dp))
+                }
+                if (releaseNotes.isNotBlank() && latestVersion.isNotBlank() && latestVersion != currentVersion) {
+                    Text(releaseNotes.take(180), color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                 }
             }
-            if (downloadUrl.isNotBlank() || downloadedApkPath.isNotBlank()) {
-                Surface(
-                    color = accent,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = if (downloadedApkPath.isNotBlank()) onInstallUpdate else onDownloadUpdate)
+        }
+        item {
+            PreferenceGroup("高级设置", panel, muted) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { advancedOpen = !advancedOpen }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (downloadedApkPath.isNotBlank()) "安装更新" else "下载并安装更新",
-                        color = if (accent == Color(0xFF8DE9DD)) Color(0xFF10201E) else Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Column(Modifier.weight(1f)) {
+                        Text("更新通道", color = foreground, fontWeight = FontWeight.Medium)
+                        Text(if (updateChannel == "beta") "当前：内测版" else "当前：正式版", color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(if (advancedOpen) "收起 －" else "展开 ＋", color = accent, style = MaterialTheme.typography.labelLarge)
                 }
-                Text("应用内下载与校验；首次可能需要允许本应用安装应用，最后由 Android 系统确认安装。",
-                    color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                if (advancedOpen) {
+                    PreferenceChoices("接收版本", listOf("内测版" to "beta", "正式版" to "stable"), updateChannel, onUpdateChannel, accent, muted)
+                    Text("内测版更新较快，可能包含尚未完全验证的改动；正式版以稳定发布为准。",
+                        color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                }
             }
-            if (releaseNotes.isNotBlank() && latestVersion.isNotBlank() && latestVersion != currentVersion) {
-                Text(releaseNotes.take(140), color = muted, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+        }
+        item {
+            if (isNewYear) {
+                val greeting = getNewYearGreeting()
+                Text(
+                    "🎆 $greeting",
+                    color = accent,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
             }
-        } }
-        item { Spacer(Modifier.height(22.dp)) }
+        }
+        item { Spacer(Modifier.height(20.dp)) }
     }
 }
 
@@ -608,9 +724,10 @@ fun StoryCard(
     var imageFailed by remember(story.link) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        shape = RoundedCornerShape(if (featured) 26.dp else 22.dp),
+        shape = RoundedCornerShape(if (featured) 22.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f))
     ) {
         Column {
             if (story.imageUrl.startsWith("http") && !imageFailed) {
@@ -639,7 +756,7 @@ fun StoryCard(
                     Text("▶  智驾实测视频", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
-            Column(Modifier.padding(if (featured) 18.dp else 15.dp)) {
+            Column(Modifier.padding(if (featured) 17.dp else 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (story.relatedCount > 1) "${story.source} · 聚合 ${story.relatedCount} 条报道" else story.source, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
                         maxLines = 1, modifier = Modifier.weight(1f))
@@ -687,7 +804,7 @@ private fun fetchLatestRelease(currentVersion: String, channel: String): Release
             val notes = json.optString("body")
             // Rolling beta has a fixed Git tag; read its semantic version from release notes.
             val tag = if (channel == "beta") {
-                Regex("版本号：([0-9]+(?:\\.[0-9]+)+)").find(notes)?.groupValues?.getOrNull(1).orEmpty()
+                Regex("版本号：([0-9]+(?:\\.[0-9]+)+(?:-[A-Za-z0-9.-]+)?)").find(notes)?.groupValues?.getOrNull(1).orEmpty()
             } else {
                 json.optString("tag_name").removePrefix("v")
             }
@@ -774,18 +891,53 @@ private fun inferCategory(title: String, fallback: String): String = when {
     else -> fallback
 }
 
-private fun compareVersions(a: String, b: String): Int {
-    val left = a.split(".").map { it.toIntOrNull() ?: 0 }
-    val right = b.split(".").map { it.toIntOrNull() ?: 0 }
-    for (i in 0 until maxOf(left.size, right.size)) {
-        val x = left.getOrElse(i) { 0 }
-        val y = right.getOrElse(i) { 0 }
+internal fun compareVersions(a: String, b: String): Int {
+    fun parse(value: String): Pair<List<Int>, String?> {
+        val pieces = value.trim().split("-", limit = 2)
+        val numbers = pieces[0].split(".").map { it.toIntOrNull() ?: 0 }
+        return numbers to pieces.getOrNull(1)
+    }
+    val (leftNumbers, leftPre) = parse(a)
+    val (rightNumbers, rightPre) = parse(b)
+    for (i in 0 until maxOf(leftNumbers.size, rightNumbers.size)) {
+        val x = leftNumbers.getOrElse(i) { 0 }
+        val y = rightNumbers.getOrElse(i) { 0 }
         if (x != y) return x.compareTo(y)
+    }
+    if (leftPre == null && rightPre == null) return 0
+    if (leftPre == null) return 1
+    if (rightPre == null) return -1
+    val leftIds = leftPre.split(".")
+    val rightIds = rightPre.split(".")
+    for (i in 0 until maxOf(leftIds.size, rightIds.size)) {
+        val x = leftIds.getOrNull(i) ?: return -1
+        val y = rightIds.getOrNull(i) ?: return 1
+        val xn = x.toLongOrNull()
+        val yn = y.toLongOrNull()
+        val compared = when {
+            xn != null && yn != null -> xn.compareTo(yn)
+            xn != null -> -1
+            yn != null -> 1
+            else -> x.compareTo(y)
+        }
+        if (compared != 0) return compared
     }
     return 0
 }
 
-internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean = publishedAt <= 0L || publishedAt >= cutoff
+internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean = publishedAt > 0L && publishedAt >= cutoff
+
+internal fun mergeStoryCache(
+    existing: List<Story>,
+    fresh: List<Story>,
+    cutoff: Long,
+    maxItems: Int = 160
+): List<Story> {
+    val byLink = linkedMapOf<String, Story>()
+    existing.filter { isStoryWithinWindow(it.publishedAt, cutoff) }.forEach { byLink[it.link] = it }
+    fresh.filter { isStoryWithinWindow(it.publishedAt, cutoff) }.forEach { byLink[it.link] = it }
+    return byLink.values.sortedByDescending { it.publishedAt }.take(maxItems)
+}
 
 private fun serializeStories(stories: List<Story>): String {
     val array = org.json.JSONArray()
@@ -816,30 +968,16 @@ private fun formatStoryTime(story: Story): String {
     else "时间待确认"
 }
 
-private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
+private fun loadStories(includeYouTube: Boolean = false, includeBilibili: Boolean = true, daysWindow: Int = 14): List<Story> {
     // News and video use independent task pools and deadlines: a slow video provider
     // must never consume the time budget reserved for industry news (or vice versa).
     val newsSearches = listOf(
-        SearchFeed("华为 ADS 乾崑智驾 OTA 新版本 功能更新 推送", "智能驾驶", "版本更新"),
-        SearchFeed("小鹏 XNGP XOS 天玑 AIOS 智驾 OTA 新版本 更新", "智能驾驶", "版本更新"),
-        SearchFeed("理想 AD Max 端到端 智驾 OTA 新功能 推送", "智能驾驶", "版本更新"),
-        SearchFeed("蔚来 NOP+ Banyan 智驾 OTA 新版本 功能更新", "智能驾驶", "版本更新"),
-        SearchFeed("比亚迪 天神之眼 智驾 OTA 版本 更新", "智能驾驶", "版本更新"),
-        SearchFeed("小米 HAD 智驾系统 OTA 新版本 更新", "智能驾驶", "版本更新"),
-        SearchFeed("吉利 千里浩瀚 极氪 NZP 智驾 OTA 更新", "智能驾驶", "版本更新"),
-        SearchFeed("长城 毫末智行 智驾 OTA 辅助驾驶 系统更新", "智能驾驶", "版本更新"),
-        SearchFeed("零跑 理想 智驾 OTA 城市 NOA 新版本", "智能驾驶", "版本更新"),
-        SearchFeed("特斯拉 FSD software update release notes", "智能驾驶", "版本更新"),
-        SearchFeed("Momenta 智驾 新定点 量产 客户合作 项目", "智能驾驶", "定点量产"),
-        SearchFeed("元戎启行 智驾 新定点 量产 交付 客户合作", "智能驾驶", "定点量产"),
-        SearchFeed("卓驭科技 智驾 项目定点 量产 交付 合作", "智能驾驶", "定点量产"),
-        SearchFeed("地平线 智驾 芯片 算法 项目定点 量产", "智能驾驶", "定点量产"),
-        SearchFeed("轻舟智航 智驾 项目定点 量产 客户合作", "智能驾驶", "定点量产"),
-        SearchFeed("华为车BU 小鹏 理想 蔚来 比亚迪 小米汽车 智驾团队 裁员 人员调整", "智能驾驶", "组织变化"),
-        SearchFeed("智能驾驶供应商 裁员 组织调整 团队重组 人员变动", "智能驾驶", "组织变化"),
-        SearchFeed("智能驾驶供应商 新定点 项目定点 量产交付 客户合作", "智能驾驶", "定点量产"),
-        SearchFeed("端到端 VLA 世界模型 城市NOA 算法模型 技术突破", "智能驾驶", "技术进展"),
-        SearchFeed("Robotaxi Waymo Apollo Go 萝卜快跑 自动驾驶 商业化", "智能驾驶", "技术进展"),
+        SearchFeed("华为 ADS 乾崑 小鹏 XNGP 理想 AD Max 蔚来 NOP+ 比亚迪 天神之眼 小米 HAD 智驾 OTA 新版本 更新", "智能驾驶", "版本更新"),
+        SearchFeed("Momenta 元戎启行 卓驭科技 地平线 轻舟智航 智驾 项目定点 量产 交付 客户合作", "智能驾驶", "定点量产"),
+        SearchFeed("智能驾驶 华为车BU 小鹏 理想 蔚来 比亚迪 小米 供应商 裁员 组织调整 团队重组 人员变动", "智能驾驶", "组织变化"),
+        SearchFeed("端到端 VLA 世界模型 城市NOA 高阶辅助驾驶 算法模型 技术突破 最新进展", "智能驾驶", "技术进展"),
+        SearchFeed("Robotaxi Waymo 百度 Apollo Go 萝卜快跑 自动驾驶 商业化 运营 最新进展", "智能驾驶", "技术进展"),
+        SearchFeed("特斯拉 FSD 吉利 极氪 长城 零跑 智驾 辅助驾驶 OTA 新版本 量产交付", "智能驾驶", "行业动态")
     )
     val aiSearches = listOf(
         SearchFeed("OpenAI ChatGPT GPT model release update official", "AI", "模型发布"),
@@ -869,15 +1007,6 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         })
     }
     val newsTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
-    newsSearches.forEach { feed ->
-        newsTasks.add(java.util.concurrent.Callable {
-            runCatching {
-                fetchRss(feed, daysWindow)
-                    .filter { if (feed.category == "AI") isRelevantAi(it.title) else isRelevantDriving(it.title) }
-                    .map { it.copy(category = feed.category, kind = inferStoryKind(it.title, it.kind)) }
-            }.getOrDefault(emptyList())
-        })
-    }
     // Independent editorial/RSS sources add reporting beyond keyword search.
     listOf(
         Triple("https://36kr.com/feed", "36氪", "all"),
@@ -899,13 +1028,21 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         })
     }
 
-    val videoTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
-    // Broad, balanced query set: fewer overlapping requests leave enough time
-    // for both providers to return useful results on slower mobile networks.
+
+    newsSearches.forEach { feed ->
+        newsTasks.add(java.util.concurrent.Callable {
+            runCatching {
+                fetchRss(feed, daysWindow)
+                    .filter { if (feed.category == "AI") isRelevantAi(it.title) else isRelevantDriving(it.title) }
+                    .map { it.copy(category = feed.category, kind = inferStoryKind(it.title, it.kind)) }
+            }.getOrDefault(emptyList())
+        })
+    }
+    val bilibiliTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
+    val youtubeTasks = mutableListOf<java.util.concurrent.Callable<List<Story>>>()
+    // Keep provider queues, workers and deadlines independent. A blocked YouTube
+    // connection must never consume Bilibili workers or its refresh budget.
     val videoQueries = listOf(
-        // Keep OEM and supplier searches independent. Bundled multi-brand queries
-        // let the search provider's ranking decide which brand dominates the
-        // shared result slots, even when the other brands are equally relevant.
         "华为 ADS 乾崑 城区道路 城市NOA 道路实测",
         "小鹏 XNGP VLA 城市NOA 复杂路口 道路实测",
         "理想 AD Max 城区NOA 端到端 道路实测",
@@ -926,44 +1063,44 @@ private fun loadStories(includeYouTube: Boolean = true, includeBilibili: Boolean
         "轻舟智航 城市NOA 道路实测",
         "智能驾驶 多车横评 复杂路口 无保护左转 实测"
     )
-    // Interleave providers per query. Previously all YouTube requests were queued
-    // before Bilibili; slow/unreachable YouTube could occupy every worker until the
-    // deadline, leaving the domestic provider with no time to return videos.
     videoQueries.forEach { query ->
-        if (includeYouTube) videoTasks.add(java.util.concurrent.Callable {
-            runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) } }.getOrDefault(emptyList())
+        if (includeBilibili) bilibiliTasks.add(java.util.concurrent.Callable {
+            runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
         })
-        if (includeBilibili) videoTasks.add(java.util.concurrent.Callable {
-            runCatching { fetchBilibiliVideos(query).filter { isRelevantVideo(it.title) } }.getOrDefault(emptyList())
+        if (includeYouTube) youtubeTasks.add(java.util.concurrent.Callable {
+            runCatching { fetchYouTubeVideos(query).filter { isRelevantVideo(it.title) && isRelevantDrivingVideo(it.title) } }.getOrDefault(emptyList())
         })
     }
 
-    // Run all three discovery pipelines concurrently: separate budgets without adding 40s serial latency.
-    val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
-    val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 15) }
-    val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 12) }
-    val videoFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(videoTasks, 22) }
-    val aiStories = runCatching { aiFuture.get(16, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val news = runCatching { newsFuture.get(13, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val videos = runCatching { videoFuture.get(23, java.util.concurrent.TimeUnit.SECONDS) }
-        .getOrDefault(emptyList())
-        .map { it.copy(category = "智能驾驶", kind = "实测视频") }
+    // Five isolated pipelines: AI, news, Bilibili and optional YouTube never share
+    // a provider executor. Bilibili receives the larger, guaranteed time budget.
+    val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(4)
+    val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 10) }
+    val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 9) }
+    val bilibiliFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(bilibiliTasks, 13, 12) }
+    val youtubeFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(youtubeTasks, 5, 6) }
+    val aiStories = runCatching { aiFuture.get(11, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val news = runCatching { newsFuture.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val bilibiliVideos = runCatching { bilibiliFuture.get(14, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val youtubeVideos = runCatching { youtubeFuture.get(6, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val videos = (bilibiliVideos + youtubeVideos).map { it.copy(category = "智能驾驶", kind = "实测视频") }
     pipelineExecutor.shutdownNow()
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
     // Keep editorial stories and original demonstration videos in their own tabs.
     val distinctNews = news.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
     val distinctVideos = videos.distinctBy { it.link }
-        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) }
+        .filter { isStoryWithinWindow(it.publishedAt, cutoff) && isDirectVideoLink(it.link) && isRelevantDrivingVideo(it.title) }
     val distinctAi = aiStories.distinctBy { it.link }
         .filter { isStoryWithinWindow(it.publishedAt, cutoff) && !isDirectVideoLink(it.link) }
+    // Preserve organic source ranking; diagnose source bias before adding vendor quotas.
     return (distinctNews + distinctAi + distinctVideos)
         .sortedWith(compareByDescending<Story> { storyPriority(it) }.thenByDescending { it.publishedAt })
 }
 
-private fun collectFeedTasks(tasks: List<java.util.concurrent.Callable<List<Story>>>, seconds: Long): List<Story> {
+private fun collectFeedTasks(tasks: List<java.util.concurrent.Callable<List<Story>>>, seconds: Long, workerCount: Int = 12): List<Story> {
     if (tasks.isEmpty()) return emptyList()
-    val executor = java.util.concurrent.Executors.newFixedThreadPool(12)
+    val executor = java.util.concurrent.Executors.newFixedThreadPool(workerCount.coerceAtLeast(1))
     val completion = java.util.concurrent.ExecutorCompletionService<List<Story>>(executor)
     val fetched = mutableListOf<Story>()
     try {
@@ -984,8 +1121,8 @@ private fun collectFeedTasks(tasks: List<java.util.concurrent.Callable<List<Stor
 }
 
 private fun isDirectVideoLink(link: String): Boolean =
-    link.contains("youtube.com/watch") || link.contains("youtu.be/") ||
-        link.contains("youtube.com/shorts/") || link.contains("bilibili.com/video/")
+    link.contains("bilibili.com/video/") || link.contains("youtube.com/watch") ||
+        link.contains("youtu.be/") || link.contains("youtube.com/shorts/")
 
 internal fun isRelevantVideo(title: String): Boolean {
     val t = title.lowercase(Locale.ROOT)
@@ -1007,8 +1144,8 @@ private fun fetchYouTubeVideos(query: String): List<Story> {
     val address = "https://rsshub.app/youtube/search/$encoded"
     return runCatching {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 4500
-            readTimeout = 5500
+            connectTimeout = 3000
+            readTimeout = 4000
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Accept", "application/atom+xml, application/rss+xml, application/xml, text/xml")
         }
@@ -1081,8 +1218,8 @@ private fun fetchBilibiliVideos(query: String): List<Story> {
     val address = "https://api.bilibili.com/x/web-interface/search/type?search_type=video&order=pubdate&keyword=$encoded&page=1"
     return runCatching {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 4500
-            readTimeout = 6000
+            connectTimeout = 3000
+            readTimeout = 4500
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Referer", "https://www.bilibili.com/")
         }
@@ -1122,8 +1259,8 @@ private fun fetchRss(feed: SearchFeed, daysWindow: Int): List<Story> {
     val encoded = URLEncoder.encode("${feed.term} when:${daysWindow}d", "UTF-8")
     val address = "https://news.google.com/rss/search?q=$encoded&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
     val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 4500
-        readTimeout = 5500
+        connectTimeout = 2500
+        readTimeout = 3500
         setRequestProperty("User-Agent", "ZhiJiaIntelligence/1.1 (Android RSS reader)")
     }
     try {
@@ -1180,8 +1317,8 @@ private fun fetchRss(feed: SearchFeed, daysWindow: Int): List<Story> {
 
 private fun fetchRssUrl(address: String, sourceName: String, category: String, kind: String): List<Story> {
     val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 4500
-        readTimeout = 5500
+        connectTimeout = 2500
+        readTimeout = 3500
         setRequestProperty("User-Agent", "ZhiJiaIntelligence/2.0 (Android RSS reader)")
     }
     try {
@@ -1359,12 +1496,12 @@ internal fun isRelevantDriving(title: String): Boolean {
 
 internal fun isRelevantDrivingVideo(title: String): Boolean {
     val drivingTerms = listOf(
-        "智驾", "智能驾驶", "自动驾驶", "辅助驾驶", "城区NOA", "城市NOA", "高速NOA",
+        "智驾", "智能驾驶", "自动驾驶", "辅助驾驶", "NOA", "城区领航", "城市领航", "高速领航",
         "ADS", "乾崑", "XNGP", "NOP+", "天神之眼", "HAD", "NZP", "FSD",
         "Robotaxi", "Momenta", "卓驭", "元戎启行", "地平线", "轻舟智航", "Waymo", "萝卜快跑"
     )
     val evidenceTerms = listOf(
-        "实测", "测试", "道路", "路测", "挑战", "比赛", "竞赛", "横评", "对比",
+        "实测", "实拍", "第一视角", "行车记录", "测试", "道路", "路测", "挑战", "比赛", "竞赛", "横评", "对比",
         "体验", "演示", "复杂路况", "无保护", "接管", "避障", "泊车", "领航", "通勤"
     )
     return drivingTerms.any { title.contains(it, ignoreCase = true) } &&
@@ -1492,3 +1629,112 @@ internal fun extractThumbnail(description: String, link: String): String {
         .find(link)?.groupValues?.getOrNull(1)
     return if (videoId != null) "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" else ""
 }
+
+// ===================== New Year Easter Egg =====================
+
+/**
+ * Returns true if the current date is within the New Year period
+ * (December 28 – January 10).
+ */
+internal fun isNewYearPeriod(): Boolean {
+    val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+    return today.monthValue == 12 && today.dayOfMonth >= 28
+        || today.monthValue == 1 && today.dayOfMonth <= 10
+}
+
+/**
+ * Returns the New Year label based on the current year, e.g. "2027 新年快乐".
+ */
+internal fun getNewYearGreeting(): String {
+    val year = LocalDate.now(ZoneId.of("Asia/Shanghai")).year
+    return "$year 新年快乐"
+}
+
+/**
+ * Snowflake particle data used by the canvas-based snowfall animation.
+ */
+private data class Snowflake(
+    var x: Float,
+    var y: Float,
+    val radius: Float,
+    val speed: Float,
+    val windOffset: Float,
+    val opacity: Float
+)
+
+/**
+ * Renders a snowfall overlay on top of the main content.
+ * Only called when isNewYearPeriod() returns true.
+ */
+@Composable
+fun SnowfallOverlay(
+    modifier: Modifier = Modifier,
+    isDark: Boolean
+) {
+    val colors = if (isDark) {
+        SnowColorPalette.dark()
+    } else {
+        SnowColorPalette.light()
+    }
+
+    Canvas(modifier.fillMaxSize()) {
+        // Number of snowflakes scales with canvas width
+        val count = (size.width / 12f).toInt().coerceIn(30, 120)
+        val time = System.currentTimeMillis()
+
+        for (i in 0 until count) {
+            // Deterministic position per snowflake index
+            val seed = (i * 7919 + 104729)
+            val baseX = (seed % 1000) / 1000f * size.width
+            val baseY = (seed / 1000 % 1000) / 1000f * size.height
+            val radius = (seed % 50 + 10) / 100f * 4f + 1.5f
+            val speed = 0.3f + (seed % 30) / 100f
+            val windOffset = (seed % 100) / 100f * 2f - 1f
+
+            // Animate y position over time with wrapping
+            val t = time / 1000f * speed
+            val wrappedY = ((baseY + t * size.height * 0.15f) % (size.height + radius * 2f)) - radius
+            val wrappedX = baseX + sin(t * 2f + windOffset * 3.14f) * 15f * windOffset
+
+            // Opacity varies with size
+            val alpha = (radius / 5.5f).coerceIn(0.4f, 1.0f) * colors.baseAlpha
+
+            drawCircle(
+                color = colors.snowflake.copy(alpha = alpha),
+                center = Offset(wrappedX, wrappedY),
+                radius = radius
+            )
+        }
+    }
+}
+
+
+/**
+ * Simple sine helper for snowflake oscillation.
+ */
+private fun sin(x: Float): Float = kotlin.math.sin(x.toDouble()).toFloat()
+
+/**
+ * Color palette for the snowfall overlay, adapts to light/dark theme.
+ */
+private class SnowColorPalette {
+    companion object {
+        fun light(): SnowColors {
+            return SnowColors(
+                snowflake = Color(0xFFFFFFFF),
+                baseAlpha = 0.6f
+            )
+        }
+        fun dark(): SnowColors {
+            return SnowColors(
+                snowflake = Color(0xFFD0E4FF),
+                baseAlpha = 0.5f
+            )
+        }
+    }
+}
+
+private data class SnowColors(
+    val snowflake: Color,
+    val baseAlpha: Float
+)
