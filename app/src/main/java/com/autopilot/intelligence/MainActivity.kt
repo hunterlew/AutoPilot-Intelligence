@@ -9,6 +9,18 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import android.os.Bundle
 import android.util.Xml
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -183,6 +195,35 @@ fun IntelligenceApp() {
     LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(section) { listState.scrollToItem(0) }
 
+    // --- New Year Easter Egg ---
+    val isNewYear = remember { isNewYearPeriod() }
+    var showNewYearDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(isNewYear) {
+        if (isNewYear) {
+            val showedKey = "new_year_dialog_shown_${LocalDate.now(ZoneId.of("Asia/Shanghai")).year}"
+            if (!prefs.getBoolean(showedKey, false)) {
+                showNewYearDialog = true
+                prefs.edit().putBoolean(showedKey, true).apply()
+            }
+        }
+    }
+    if (showNewYearDialog && isNewYear) {
+        val greeting = getNewYearGreeting()
+        AlertDialog(
+            onDismissRequest = { showNewYearDialog = false },
+            title = { Text("🎆 $greeting") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("感谢您一整年的陪伴！智驾情报将在新的一年继续为您追踪行业动态、实测视频和 AI 前沿进展。")
+                    Text("祝您 2027 年出行平安、万事胜意！", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNewYearDialog = false }) { Text("好的") }
+            }
+        )
+    }
+
     val sourceStories = if (section == "收藏") (stories.toList() + readStories(prefs, "bookmark_story_cache")).distinctBy { it.link } else stories
     val visible = sourceStories.filter { story ->
         val matchesFocus = when {
@@ -314,7 +355,7 @@ fun IntelligenceApp() {
                                     .onFailure { updateStatus = "无法启动安装：${it.message ?: "请重试"}" }
                             } else { downloadedApkPath = ""; updateStatus = "安装包已不存在，请重新下载。" }
                         } },
-                        accent, panel, foreground, muted
+                        accent, panel, foreground, muted, isNewYear
                     )
                 } else {
                     // Compact, native-feeling section header: clear page title,
@@ -478,6 +519,10 @@ fun IntelligenceApp() {
                             }
                         }
                         }
+                        // --- New Year Snowfall Overlay ---
+                        if (isNewYear) {
+                            SnowfallOverlay(modifier = Modifier.fillMaxSize(), isDark = dark)
+                        }
                     }
                 }
             }
@@ -527,7 +572,7 @@ fun SettingsPage(
     updateChannel: String, onUpdateChannel: (String) -> Unit,
     currentVersion: String, updateStatus: String, latestVersion: String, releaseNotes: String, downloadUrl: String, downloadedApkPath: String,
     onCheckUpdates: () -> Unit, onDownloadUpdate: () -> Unit, onInstallUpdate: () -> Unit,
-    accent: Color, panel: Color, foreground: Color, muted: Color
+    accent: Color, panel: Color, foreground: Color, muted: Color, isNewYear: Boolean
 ) {
     var advancedOpen by remember { mutableStateOf(false) }
     LazyColumn(
@@ -609,6 +654,19 @@ fun SettingsPage(
                     Text("内测版更新较快，可能包含尚未完全验证的改动；正式版以稳定发布为准。",
                         color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
                 }
+            }
+        }
+        item {
+            if (isNewYear) {
+                val greeting = getNewYearGreeting()
+                Text(
+                    "🎆 $greeting",
+                    color = accent,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
             }
         }
         item { Spacer(Modifier.height(20.dp)) }
@@ -1571,3 +1629,112 @@ internal fun extractThumbnail(description: String, link: String): String {
         .find(link)?.groupValues?.getOrNull(1)
     return if (videoId != null) "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" else ""
 }
+
+// ===================== New Year Easter Egg =====================
+
+/**
+ * Returns true if the current date is within the New Year period
+ * (December 28 – January 10).
+ */
+internal fun isNewYearPeriod(): Boolean {
+    val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+    return today.monthValue == 12 && today.dayOfMonth >= 28
+        || today.monthValue == 1 && today.dayOfMonth <= 10
+}
+
+/**
+ * Returns the New Year label based on the current year, e.g. "2027 新年快乐".
+ */
+internal fun getNewYearGreeting(): String {
+    val year = LocalDate.now(ZoneId.of("Asia/Shanghai")).year
+    return "$year 新年快乐"
+}
+
+/**
+ * Snowflake particle data used by the canvas-based snowfall animation.
+ */
+private data class Snowflake(
+    var x: Float,
+    var y: Float,
+    val radius: Float,
+    val speed: Float,
+    val windOffset: Float,
+    val opacity: Float
+)
+
+/**
+ * Renders a snowfall overlay on top of the main content.
+ * Only called when isNewYearPeriod() returns true.
+ */
+@Composable
+fun SnowfallOverlay(
+    modifier: Modifier = Modifier,
+    isDark: Boolean
+) {
+    val colors = if (isDark) {
+        SnowColorPalette.dark()
+    } else {
+        SnowColorPalette.light()
+    }
+
+    Canvas(modifier.fillMaxSize()) {
+        // Number of snowflakes scales with canvas width
+        val count = (size.width / 12f).toInt().coerceIn(30, 120)
+        val time = System.currentTimeMillis()
+
+        for (i in 0 until count) {
+            // Deterministic position per snowflake index
+            val seed = (i * 7919 + 104729)
+            val baseX = (seed % 1000) / 1000f * size.width
+            val baseY = (seed / 1000 % 1000) / 1000f * size.height
+            val radius = (seed % 50 + 10) / 100f * 4f + 1.5f
+            val speed = 0.3f + (seed % 30) / 100f
+            val windOffset = (seed % 100) / 100f * 2f - 1f
+
+            // Animate y position over time with wrapping
+            val t = time / 1000f * speed
+            val wrappedY = ((baseY + t * size.height * 0.15f) % (size.height + radius * 2f)) - radius
+            val wrappedX = baseX + sin(t * 2f + windOffset * 3.14f) * 15f * windOffset
+
+            // Opacity varies with size
+            val alpha = (radius / 5.5f).coerceIn(0.4f, 1.0f) * colors.baseAlpha
+
+            drawCircle(
+                color = colors.snowflake.copy(alpha = alpha),
+                center = Offset(wrappedX, wrappedY),
+                radius = radius
+            )
+        }
+    }
+}
+
+
+/**
+ * Simple sine helper for snowflake oscillation.
+ */
+private fun sin(x: Float): Float = kotlin.math.sin(x.toDouble()).toFloat()
+
+/**
+ * Color palette for the snowfall overlay, adapts to light/dark theme.
+ */
+private class SnowColorPalette {
+    companion object {
+        fun light(): SnowColors {
+            return SnowColors(
+                snowflake = Color(0xFFFFFFFF),
+                baseAlpha = 0.6f
+            )
+        }
+        fun dark(): SnowColors {
+            return SnowColors(
+                snowflake = Color(0xFFD0E4FF),
+                baseAlpha = 0.5f
+            )
+        }
+    }
+}
+
+private data class SnowColors(
+    val snowflake: Color,
+    val baseAlpha: Float
+)
