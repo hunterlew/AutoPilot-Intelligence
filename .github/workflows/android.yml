@@ -65,7 +65,7 @@ jobs:
           # Pin the known original certificate fingerprint. This is public certificate metadata,
           # not a keystore password or private key.
           EXPECTED_SHA="2a8535ccd627f535a232a92e6ad4acacde958b9fa193f5c4cd70c262d1eaeac0"
-          ACTUAL_SHA="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-256 digest/ {print tolower($2); exit}' | tr -d ':')"
+          ACTUAL_SHA="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer: certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ':')"
 
           if [[ -z "$ACTUAL_SHA" ]]; then
             echo "::error::Could not determine the APK signing certificate fingerprint."
