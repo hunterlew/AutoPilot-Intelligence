@@ -64,7 +64,7 @@ jobs:
 
           echo "Reading expected certificate from the Gradle signing configuration..."
           SIGNING_REPORT="$(gradle :app:signingReport --no-daemon --console=plain --max-workers=2)"
-          EXPECTED_SHA="$(printf '%s\\n' "$SIGNING_REPORT" | awk '
+          EXPECTED_SHA="$(printf '%s\n' "$SIGNING_REPORT" | awk '
             /Variant: debug/ { in_debug=1; next }
             /Variant:/ && in_debug { exit }
             in_debug && /SHA-256:/ {
