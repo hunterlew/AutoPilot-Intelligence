@@ -48,6 +48,44 @@ jobs:
             APP_VERSION="1.9.1.${GITHUB_RUN_NUMBER}"
           fi
           gradle assembleDebug --no-daemon --console=plain --max-workers=2 --stacktrace -PbuildNumber="$GITHUB_RUN_NUMBER" -PappVersion="$APP_VERSION"
+      - name: Verify APK signature against configured keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::Android apksigner was not found in the installed Build Tools."
+            exit 1
+          fi
+
+          echo "Verifying APK signature structure..."
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+          echo "Reading expected certificate from the Gradle signing configuration..."
+          SIGNING_REPORT="$(gradle :app:signingReport --no-daemon --console=plain --max-workers=2)"
+          EXPECTED_SHA="$(printf '%s\\n' "$SIGNING_REPORT" | awk '
+            /Variant: debug/ { in_debug=1; next }
+            /Variant:/ && in_debug { exit }
+            in_debug && /SHA-256:/ {
+              sub(/^.*SHA-256:[[:space:]]*/, "")
+              gsub(/:/, "")
+              print tolower($0)
+              exit
+            }')"
+          ACTUAL_SHA="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}' | tr -d ':')"
+
+          if [[ -z "$EXPECTED_SHA" || -z "$ACTUAL_SHA" ]]; then
+            echo "::error::Could not determine the expected or actual APK signing certificate fingerprint."
+            exit 1
+          fi
+          if [[ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]]; then
+            echo "::error::APK signer does not match the certificate in the configured Gradle keystore."
+            echo "Expected certificate SHA-256: $EXPECTED_SHA"
+            echo "Actual APK certificate SHA-256: $ACTUAL_SHA"
+            exit 1
+          fi
+          echo "APK signature matches the configured Gradle keystore."
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
