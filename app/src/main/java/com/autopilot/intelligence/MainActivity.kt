@@ -984,9 +984,8 @@ internal fun compareVersions(a: String, b: String): Int {
 }
 
 internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean {
-    // If timestamp is 0 (parsing failure), use current time instead of discarding the item
-    val actualTime = if (publishedAt > 0L) publishedAt else System.currentTimeMillis()
-    return actualTime >= cutoff
+    if (publishedAt <= 0L) return false
+    return publishedAt >= cutoff
 }
 
 internal fun mergeStoryCache(
@@ -1569,8 +1568,7 @@ internal fun isRelevantDrivingVideo(title: String): Boolean {
     )
     val hasDriving = drivingTerms.any { title.contains(it, ignoreCase = true) }
     val hasEvidence = evidenceTerms.any { title.contains(it, ignoreCase = true) }
-    // Changed: OR condition instead of AND — matches if driving OR evidence term present
-    return hasDriving || hasEvidence
+    return hasDriving && hasEvidence
 }
 
 internal fun videoVendorBucket(title: String): String {
