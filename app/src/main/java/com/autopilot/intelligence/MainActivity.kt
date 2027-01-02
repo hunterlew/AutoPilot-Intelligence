@@ -144,7 +144,7 @@ fun IntelligenceApp() {
     var hotwordInput by remember { mutableStateOf("") }
     var editingHotword by remember { mutableStateOf<String?>(null) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
-    var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", false)) }
+    var youtubeEnabled by remember { mutableStateOf(prefs.getBoolean("youtube", true)) }
     var bilibiliEnabled by remember { mutableStateOf(prefs.getBoolean("bilibili", true)) }
     var daysWindow by remember { mutableStateOf(prefs.getInt("days", 14)) }
     var focusTesla by remember { mutableStateOf(prefs.getBoolean("focus_tesla", true)) }
