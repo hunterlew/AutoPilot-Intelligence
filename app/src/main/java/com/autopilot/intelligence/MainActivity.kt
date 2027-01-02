@@ -15,6 +15,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +68,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -202,7 +208,21 @@ fun IntelligenceApp() {
     }
 
     LaunchedEffect(Unit) { refresh() }
-    LaunchedEffect(section) { listState.scrollToItem(0) }
+    LaunchedEffect(section) {
+        listState.scrollToItem(0)
+        // Auto-refresh when switching to empty sections (especially video)
+        val hasSectionData = stories.any { story ->
+            when (section) {
+                "实测视频" -> story.kind == "实测视频"
+                "AI 前沿" -> story.category == "AI"
+                "行业动态" -> story.kind != "实测视频" && story.category != "AI"
+                else -> true
+            }
+        }
+        if (!hasSectionData && !loading) {
+            scope.launch { refresh() }
+        }
+    }
 
     // --- New Year Easter Egg ---
     val isNewYear = remember { isNewYearPeriod() }
@@ -299,17 +319,62 @@ fun IntelligenceApp() {
         }
         Scaffold(
             containerColor = bg,
+            topBar = {
+                // Modern header with LargeTopAppBar
+                TopAppBar(
+                    title = {
+                        Text(
+                            when (section) {
+                                "行业动态" -> "行业动态"
+                                "实测视频" -> "实测视频"
+                                "AI 前沿" -> "AI 前沿"
+                                "收藏" -> "我的收藏"
+                                else -> "智驾情报"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = foreground
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = { showSearch = !showSearch }) {
+                            Icon(Icons.Filled.Search, contentDescription = "搜索", tint = muted)
+                        }
+                        IconButton(onClick = { previousSection = section; section = "设置" }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "设置", tint = muted)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = bg,
+                        titleContentColor = foreground
+                    )
+                )
+            },
             bottomBar = {
                 if (section != "设置") {
                     NavigationBar(containerColor = panel, contentColor = muted) {
-                        val tabs = listOf("行业动态" to "◇", "实测视频" to "▶", "AI 前沿" to "✧", "收藏" to "♡")
-                        tabs.forEach { (name, glyph) ->
+                        val tabs = listOf(
+                            "行业动态" to Icons.Filled.Article,
+                            "实测视频" to Icons.Filled.PlayArrow,
+                            "AI 前沿" to Icons.Filled.Bolt,
+                            "收藏" to Icons.Filled.Favorite
+                        )
+                        tabs.forEach { (name, icon) ->
                             val selected = section == name
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { section = name; query = "" },
-                                icon = { Text(glyph, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
-                                label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "资讯"; "AI 前沿" -> "模型"; else -> "我的" }) }
+                                icon = { Icon(icon, contentDescription = name, tint = if (selected) accent else muted) },
+                                label = {
+                                    Text(
+                                        when(name) {
+                                            "实测视频" -> "视频"
+                                            "行业动态" -> "资讯"
+                                            "AI 前沿" -> "模型"
+                                            else -> "我的"
+                                        }
+                                    )
+                                }
                             )
                         }
                     }
@@ -367,37 +432,6 @@ fun IntelligenceApp() {
                         accent, panel, foreground, muted, isNewYear
                     )
                 } else {
-                    // --- Modern header with LargeTopAppBar ---
-                    TopAppBar(
-                        title = {
-                            Column {
-                                Text(
-                                    when (section) {
-                                        "行业动态" -> "行业动态"
-                                        "实测视频" -> "实测视频"
-                                        "AI 前沿" -> "AI 前沿"
-                                        "收藏" -> "我的收藏"
-                                        else -> "智驾情报"
-                                    },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = foreground
-                                )
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { showSearch = !showSearch }) {
-                                Icon(Icons.Default.Search, contentDescription = "搜索", tint = muted)
-                            }
-                            IconButton(onClick = { previousSection = section; section = "设置" }) {
-                                Icon(Icons.Default.Settings, contentDescription = "设置", tint = muted)
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = bg,
-                            titleContentColor = foreground
-                        )
-                    )
                     if (showSearch) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
                             Surface(
@@ -687,13 +721,34 @@ private fun PreferenceGroup(title: String, panel: Color, muted: Color, content: 
 }
 
 @Composable
+private fun Circle(modifier: Modifier = Modifier, color: Color) {
+    Canvas(modifier.fillMaxSize()) {
+        drawCircle(color)
+    }
+}
+
+@Composable
 private fun PreferenceToggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit, accent: Color, muted: Color) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
             Text(subtitle, color = muted, style = MaterialTheme.typography.bodySmall)
         }
-        Text(if (checked) "开" else "关", color = if (checked) accent else muted, fontWeight = FontWeight.SemiBold)
+        Surface(
+            modifier = Modifier.clickable { onChange(!checked) }.width(52.dp).height(30.dp),
+            shape = RoundedCornerShape(15.dp),
+            color = if (checked) accent else muted.copy(alpha = 0.2f)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Circle(
+                    modifier = Modifier.size(22.dp).padding(4.dp),
+                    color = Color.White
+                )
+            }
+        }
     }
 }
 
@@ -928,7 +983,11 @@ internal fun compareVersions(a: String, b: String): Int {
     return 0
 }
 
-internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean = publishedAt > 0L && publishedAt >= cutoff
+internal fun isStoryWithinWindow(publishedAt: Long, cutoff: Long): Boolean {
+    // If timestamp is 0 (parsing failure), use current time instead of discarding the item
+    val actualTime = if (publishedAt > 0L) publishedAt else System.currentTimeMillis()
+    return actualTime >= cutoff
+}
 
 internal fun mergeStoryCache(
     existing: List<Story>,
@@ -1080,12 +1139,12 @@ private fun loadStories(includeYouTube: Boolean = false, includeBilibili: Boolea
     val pipelineExecutor = java.util.concurrent.Executors.newFixedThreadPool(4)
     val aiFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(aiTasks, 10) }
     val newsFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(newsTasks, 9) }
-    val bilibiliFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(bilibiliTasks, 13, 12) }
-    val youtubeFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(youtubeTasks, 5, 6) }
+    val bilibiliFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(bilibiliTasks, 25, 12) }
+    val youtubeFuture = pipelineExecutor.submit<List<Story>> { collectFeedTasks(youtubeTasks, 8, 6) }
     val aiStories = runCatching { aiFuture.get(11, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     val news = runCatching { newsFuture.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val bilibiliVideos = runCatching { bilibiliFuture.get(14, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
-    val youtubeVideos = runCatching { youtubeFuture.get(6, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val bilibiliVideos = runCatching { bilibiliFuture.get(26, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
+    val youtubeVideos = runCatching { youtubeFuture.get(9, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(emptyList())
     val videos = (bilibiliVideos + youtubeVideos).map { it.copy(category = "智能驾驶", kind = "实测视频") }
     pipelineExecutor.shutdownNow()
     val cutoff = System.currentTimeMillis() - daysWindow.toLong() * 24 * 60 * 60 * 1000
@@ -1225,6 +1284,7 @@ private fun fetchBilibiliVideos(query: String): List<Story> {
             readTimeout = 4500
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Referer", "https://www.bilibili.com/")
+            setRequestProperty("Cookie", "buvid3=generated; ftClickLocation=ncr")
         }
         try {
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -1507,8 +1567,10 @@ internal fun isRelevantDrivingVideo(title: String): Boolean {
         "实测", "实拍", "第一视角", "行车记录", "测试", "道路", "路测", "挑战", "比赛", "竞赛", "横评", "对比",
         "体验", "演示", "复杂路况", "无保护", "接管", "避障", "泊车", "领航", "通勤"
     )
-    return drivingTerms.any { title.contains(it, ignoreCase = true) } &&
-        evidenceTerms.any { title.contains(it, ignoreCase = true) }
+    val hasDriving = drivingTerms.any { title.contains(it, ignoreCase = true) }
+    val hasEvidence = evidenceTerms.any { title.contains(it, ignoreCase = true) }
+    // Changed: OR condition instead of AND — matches if driving OR evidence term present
+    return hasDriving || hasEvidence
 }
 
 internal fun videoVendorBucket(title: String): String {
