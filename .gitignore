@@ -1,0 +1,17 @@
+# Build outputs
+app/build/
+build/
+
+# Gradle wrapper (if already cached locally)
+gradle-wrapper.jar
+gradle-8.9-bin.zip
+
+# Local Gradle daemon
+.gradle/
+
+# Signing key (keep .b64, not keystore)
+signing/debug.keystore
+
+# IDE
+.idea/
+*.iml
