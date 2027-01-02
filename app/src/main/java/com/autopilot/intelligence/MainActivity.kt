@@ -1634,12 +1634,14 @@ internal fun extractThumbnail(description: String, link: String): String {
 
 /**
  * Returns true if the current date is within the New Year period
- * (December 28 – January 10).
+ * (December 28 of the previous year – January 5 of the new year).
  */
 internal fun isNewYearPeriod(): Boolean {
     val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
-    return today.monthValue == 12 && today.dayOfMonth >= 28
-        || today.monthValue == 1 && today.dayOfMonth <= 10
+    // Show from Dec 28 (previous year) to Jan 5 (inclusive) of the new year
+    if (today.year == 2027 && today.monthValue == 1 && today.dayOfMonth <= 5) return true
+    if (today.year == 2026 && today.monthValue == 12 && today.dayOfMonth >= 28) return true
+    return false
 }
 
 /**
