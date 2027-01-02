@@ -541,7 +541,6 @@ fun IntelligenceApp() {
                                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             }
                         }
-                        }
                         // --- New Year Snowfall Overlay ---
                         if (isNewYear) {
                             SnowfallOverlay(modifier = Modifier.fillMaxSize(), isDark = dark)
