@@ -58,6 +58,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.icons.Icons
+import androidx.compose.material3.icons.filled.Search
+import androidx.compose.material3.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -121,6 +124,7 @@ fun IntelligenceApp() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
     var section by remember { mutableStateOf("行业动态") }
     var previousSection by remember { mutableStateOf("行业动态") }
     var homeFilter by remember { mutableStateOf("全部") }
@@ -194,8 +198,6 @@ fun IntelligenceApp() {
 
     LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(section) { listState.scrollToItem(0) }
-
-    var showSearch by remember { mutableStateOf(false) }
 
     // --- New Year Easter Egg ---
     val isNewYear = remember { isNewYearPeriod() }
@@ -290,48 +292,8 @@ fun IntelligenceApp() {
                 dismissButton = { TextButton(onClick = { manageHotwords = false; hotwordInput = ""; editingHotword = null }) { Text("完成") } }
             )
         }
-        @OptIn(ExperimentalMaterial3Api::class)
         Scaffold(
             containerColor = bg,
-            topBar = {
-                if (section != "设置") {
-                    TopAppBar(
-                        title = {
-                            Column {
-                                Text(
-                                    "智驾情报",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = foreground
-                                )
-                                Text(
-                                    when (section) {
-                                        "行业动态" -> "行业动态"
-                                        "实测视频" -> "实测视频"
-                                        "AI 前沿" -> "AI 前沿"
-                                        "收藏" -> "我的收藏"
-                                        else -> "智驾情报"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = muted
-                                )
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { showSearch = !showSearch }) {
-                                Text("🔍", style = MaterialTheme.typography.titleMedium)
-                            }
-                            IconButton(onClick = { previousSection = section; section = "设置" }) {
-                                Text("⚙", style = MaterialTheme.typography.titleMedium)
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = bg,
-                            titleContentColor = foreground
-                        )
-                    )
-                }
-            },
             bottomBar = {
                 if (section != "设置") {
                     NavigationBar(containerColor = panel, contentColor = muted) {
@@ -345,20 +307,6 @@ fun IntelligenceApp() {
                                 label = { Text(when(name) { "实测视频" -> "视频"; "行业动态" -> "资讯"; "AI 前沿" -> "模型"; else -> "我的" }) }
                             )
                         }
-                    }
-                }
-            },
-            floatingActionButton = {
-                if (section != "设置" && listState.firstVisibleItemIndex > 0) {
-                    Surface(
-                        color = accent,
-                        contentColor = Color.White,
-                        shape = RoundedCornerShape(28.dp),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier.clickable { scope.launch { listState.animateScrollToItem(0) } }
-                    ) {
-                        Text("↑", modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -414,82 +362,95 @@ fun IntelligenceApp() {
                         accent, panel, foreground, muted, isNewYear
                     )
                 } else {
-                    // Search panel
-                    if (showSearch) {
-                        Surface(
-                            color = if (dark) Color(0xFF1A2431) else Color(0xFFE9EEF5),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .animateContentSize()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(12.dp)
-                            ) {
-                                Text("🔍", color = muted)
-                                BasicTextField(
-                                    value = query, onValueChange = { query = it },
-                                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = foreground),
-                                    decorationBox = { inner ->
-                                        if (query.isEmpty()) {
-                                            Text("搜索新闻、车型、模型…", color = muted)
-                                        } else inner()
-                                    }
+                    // --- Modern header with LargeTopAppBar ---
+                    TopAppBar(
+                        title = {
+                            Column {
+                                Text(
+                                    when (section) {
+                                        "行业动态" -> "行业动态"
+                                        "实测视频" -> "实测视频"
+                                        "AI 前沿" -> "AI 前沿"
+                                        "收藏" -> "我的收藏"
+                                        else -> "智驾情报"
+                                    },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = foreground
                                 )
-                                if (query.isNotEmpty()) {
-                                    Text(
-                                        "清除",
-                                        color = accent,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.clickable { query = "" }
-                                            .padding(horizontal = 4.dp)
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { showSearch = !showSearch }) {
+                                Icon(Icons.Default.Search, contentDescription = "搜索", tint = muted)
+                            }
+                            IconButton(onClick = { previousSection = section; section = "设置" }) {
+                                Icon(Icons.Default.Settings, contentDescription = "设置", tint = muted)
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = bg,
+                            titleContentColor = foreground
+                        )
+                    )
+                    if (showSearch) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                            Surface(
+                                color = if (dark) Color(0xFF1A2431) else Color(0xFFE9EEF5),
+                                shape = RoundedCornerShape(28.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    BasicTextField(
+                                        value = query, onValueChange = { query = it },
+                                        modifier = Modifier.weight(1f), singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = foreground),
+                                        decorationBox = { inner ->
+                                            if (query.isEmpty()) Text("搜索新闻、车型、模型…", color = muted, style = MaterialTheme.typography.bodyMedium)
+                                            inner()
+                                        }
                                     )
+                                    if (query.isNotEmpty()) {
+                                        Text(
+                                            "清除", color = accent, style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.clickable { query = "" }.padding(start = 8.dp)
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    }
-                    // Hot words row
-                    if (hotwords.isNotEmpty()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                "热搜",
-                                color = muted,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                "管理",
-                                color = accent,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.clickable { manageHotwords = true }
-                                    .padding(vertical = 4.dp)
-                            )
-                        }
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            hotwords.forEach { word ->
-                                Surface(
-                                    color = if (dark) Color(0xFF1C2735) else Color(0xFFEDF2F8),
-                                    shape = RoundedCornerShape(20.dp),
-                                    modifier = Modifier.clickable { query = word }
-                                ) {
-                                    Text(
-                                        word,
-                                        color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("热搜", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "管理", color = accent, style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.clickable { manageHotwords = true }.padding(vertical = 4.dp)
+                                )
+                            }
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                hotwords.forEach { word ->
+                                    Surface(
+                                        color = if (dark) Color(0xFF1C2735) else Color(0xFFEDF2F8),
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.clickable { query = word }
+                                    ) {
+                                        Text(
+                                            word, color = if (dark) Color(0xFFC6D7EB) else Color(0xFF42536B),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -540,6 +501,21 @@ fun IntelligenceApp() {
                                     item { Spacer(Modifier.height(12.dp)) }
                                 }
                             }
+                        }
+                        if (listState.firstVisibleItemIndex > 0) {
+                            Surface(
+                                color = accent,
+                                contentColor = Color.White,
+                                shape = RoundedCornerShape(28.dp),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                                    .padding(end = 20.dp, bottom = 18.dp)
+                                    .clickable { scope.launch { listState.animateScrollToItem(0) } }
+                            ) {
+                                Text("↑", modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp),
+                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         }
                         // --- New Year Snowfall Overlay ---
                         if (isNewYear) {
