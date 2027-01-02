@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "android-build-skill",
+      "displayName": "android-build-skill",
+      "description": "Example canvas - replace with your implementation",
+      "actions": [
+        {
+          "name": "example_action",
+          "description": "Example agent-callable action on this canvas"
+        }
+      ]
+    }
+  ]
+}
